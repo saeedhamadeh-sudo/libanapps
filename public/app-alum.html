@@ -219,8 +219,7 @@
     /* عرض السعر المخصص (منسوخ من الوورد): بحجمه الطبيعي وبيكمّل على كذا صفحة بدل ما ينضغط */
     .custom-quote-doc{overflow:visible !important; max-width:100% !important;}
     .custom-quote-doc .cq-body table{max-width:100% !important;}
-    .custom-quote-doc .cq-body tr, .custom-quote-doc .cq-body p{break-inside:avoid; page-break-inside:avoid;}
-    .custom-quote-doc .cq-body p[style*="page-break-after:avoid"]{break-after:avoid;}
+    .custom-quote-doc .cq-body tr{break-inside:avoid; page-break-inside:avoid;}
     .statement-doc .table-scroll{overflow:visible;}
     .statement-doc thead{display:table-header-group;}
     .statement-doc tfoot{display:table-row-group;}
@@ -1258,10 +1257,10 @@ function fitDocsToPage(){
   });
 }
 window.addEventListener('beforeprint', fitDocsToPage);
-/* عرض السعر المخصص: بيكبر أو بيصغر لحتى يعبّي صفحة A4 وحدة بالكامل (بين 70% و125%) — إذا طويل كتير بيكمّل على كذا صفحة بحجمه الطبيعي */
+/* عرض السعر المخصص: بيكبر أو بيصغر لحتى يعبّي صفحة A4 وحدة بالكامل (بين 60% و125%) — إذا طويل كتير بيكمّل على كذا صفحة بحجمه الطبيعي */
 function fitCustomQuotes(){
   const isLandscape = !!document.getElementById('print-orientation-style');
-  const PW = (isLandscape ? 297-20 : 210-20) * 3.7795, PH = ((isLandscape ? 210-20 : 297-20) * 3.7795) * 0.9;   // 90% من الصفحة — هامش أمان
+  const PW = (isLandscape ? 297-20 : 210-20) * 3.7795, PH = ((isLandscape ? 210-20 : 297-20) * 3.7795) * 0.93;   // 90% من الصفحة — هامش أمان
   document.querySelectorAll('.custom-quote-doc').forEach(doc=>{
     doc.style.zoom = '';
     // منقيس على نسخة مخفية بعرض الصفحة (بلا zoom) — هيك القياس ما بيتأثر بطريقة المتصفح بالـ zoom
@@ -1270,7 +1269,7 @@ function fitCustomQuotes(){
     doc.parentNode.appendChild(c);
     const hAt = z=>{ c.style.width = (PW / z) + 'px'; return c.offsetHeight * z; };
     let best = 0;
-    if(hAt(0.7) <= PH){ let lo = 0.7, hi = 1.25; if(hAt(hi) <= PH) best = hi; else { for(let k=0; k<12; k++){ const m = (lo+hi)/2; if(hAt(m) <= PH) lo = m; else hi = m; } best = lo; } }
+    if(hAt(0.6) <= PH){ let lo = 0.6, hi = 1.25; if(hAt(hi) <= PH) best = hi; else { for(let k=0; k<12; k++){ const m = (lo+hi)/2; if(hAt(m) <= PH) lo = m; else hi = m; } best = lo; } }
     c.remove();
     if(best) doc.style.zoom = String(Math.round(best*1000)/1000);
   });
