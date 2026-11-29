@@ -117,10 +117,10 @@
     return '<div class="dt-phone"><div class="scr dt-menu">'+
       '<div class="mh"><b>مناقيش الضيعة</b><small>مفتوح الآن · توصيل</small></div>'+
       '<div class="mc"><span class="on">مناقيش</span><span>سندويشات</span><span>مشروبات</span></div>'+
-      '<div class="mi"><i class="f1"></i><div><b>منقوشة زعتر</b><small>زيت زيتون وسمّاق</small></div><div style="text-align:end"><em>1.50 $</em></div></div>'+
-      '<div class="mi"><i class="f2"></i><div><b>منقوشة جبنة</b><small>عكاوي وموزاريلا</small></div><div style="text-align:end"><em>2.50 $</em></div></div>'+
-      '<div class="mi"><i class="f3"></i><div><b>لحم بعجين</b><small>لحمة وبندورة</small></div><div style="text-align:end"><em>3.00 $</em></div></div>'+
-      '<div class="mb"><span>أرسل الطلب عبر واتساب</span><em>7.00 $</em></div>'+
+      '<div class="mi"><i class="f1"></i><div><b>منقوشة زعتر</b><small>زيت زيتون وسمّاق</small></div><div style="text-align:end"><em>1.50 $</em><span class="q">2</span></div></div>'+
+      '<div class="mi"><i class="f2"></i><div><b>منقوشة جبنة</b><small>عكاوي وموزاريلا</small></div><div style="text-align:end"><em>2.50 $</em><span class="q">1</span></div></div>'+
+      '<div class="mi"><i class="f3"></i><div><b>لحم بعجين</b><small>لحمة وبندورة</small></div><div style="text-align:end"><em>3.00 $</em><span class="q">1</span></div></div>'+
+      '<div class="mb"><span>أرسل الطلب عبر واتساب</span><em><b class="cnt">8.50</b> $</em></div>'+
     '</div></div>';
   }
   function cut(){
@@ -206,6 +206,7 @@
     d.classList.add('dt-on');
     var kind=pageKind();
     if(KIND_HREF[kind]) d.classList.add('dt-p-'+kind);
+    if(kind==='home') d.classList.add('dt-p-home');
 
     // الرابط الحالي في القائمة
     Array.prototype.forEach.call(document.querySelectorAll('nav .links a'),function(a){
@@ -219,6 +220,21 @@
       bt.addEventListener('click',function(){ var o=nav.classList.toggle('dt-open'); bt.setAttribute('aria-expanded',o?'true':'false'); });
       links.addEventListener('click',function(){ nav.classList.remove('dt-open'); bt.setAttribute('aria-expanded','false'); });
       row.insertBefore(bt,row.firstChild);
+    }
+    // الروابط بتنطوي داخل زر القائمة كل ما ما ساعت (أي شاشة، أي لغة) — بلا تداخل مع الأزرار
+    if(nav && links){
+      var fit=function(){
+        if(!on()) return;
+        if(nav.classList.contains('dt-open')) return;
+        nav.classList.remove('dt-compact');
+        var over = links.scrollWidth > links.clientWidth + 1 || links.clientWidth < 40;
+        nav.classList.toggle('dt-compact', over);
+      };
+      fit();
+      window.addEventListener('resize',fit,{passive:true});
+      if(window.ResizeObserver) new ResizeObserver(fit).observe(row);
+      if(window.MutationObserver) new MutationObserver(function(){ requestAnimationFrame(fit); }).observe(links,{subtree:true,characterData:true,childList:true});
+      if(document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
     }
     // على الهاتف: رابط الدخول/حسابي ينتقل إلى القائمة
     var g=row && row.querySelector(':scope > .btn-g');
@@ -234,6 +250,7 @@
       var box=el('div','dt-art dt-art-'+ak,ART[ak]());
       if(ak==='receipt' && !reduce()) box.classList.add('dt-print');
       inner.appendChild(box);
+      if(!reduce() && ak!=='receipt') story(ak,box);
     }
 
     // الدخول/التسجيل: لوحة جانبية
@@ -257,11 +274,82 @@
       var lg=el('img','dt-flogo',null); lg.src='/assets/logo/libanapps-logo-white.png'; lg.alt='LibanApps'; lg.width=210; lg.height=54;
       fb.parentNode.insertBefore(lg,fb);
     }
+    // ظهور تدريجي للأقسام والصفوف
+    if(!reduce() && ('IntersectionObserver' in window)){
+      var els=document.querySelectorAll('section .head, .pcard, .nw, .feat>div, .plan, .grid2>*, .band');
+      var io=new IntersectionObserver(function(list){
+        list.forEach(function(en){ if(en.isIntersecting){ en.target.classList.add('dt-in'); io.unobserve(en.target); } });
+      },{rootMargin:'0px 0px -6% 0px',threshold:.06});
+      Array.prototype.forEach.call(els,function(x){
+        var i=Array.prototype.indexOf.call(x.parentNode.children,x);
+        x.style.setProperty('--dt-d',(Math.min(i,5)*0.07)+'s'); x.classList.add('dt-rv'); io.observe(x);
+      });
+      d.classList.add('dt-js');
+      setTimeout(function(){ Array.prototype.forEach.call(document.querySelectorAll('.dt-rv:not(.dt-in)'),function(x){
+        if(x.getBoundingClientRect().top<window.innerHeight) x.classList.add('dt-in'); }); },2500);
+      // الباقات بتنرسم بعد التحميل — نعطيها الظهور كمان
+      var pl=document.getElementById('planList');
+      if(pl && window.MutationObserver) new MutationObserver(function(){
+        Array.prototype.forEach.call(pl.querySelectorAll('.plan:not(.dt-rv)'),function(x,i){ x.style.setProperty('--dt-d',(i*0.08)+'s'); x.classList.add('dt-rv'); io.observe(x); });
+      }).observe(pl,{childList:true});
+    }
     if(!learn()){ var n=0; (function retry(){ if(!learn() && n++<40) setTimeout(retry,100); })(); }
+  }
+  /* ---------- قصص «الأوراق» المتحرّكة ---------- */
+  function fmt(n,dec,sep){ var s=n.toFixed(dec); if(sep){ var p=s.split('.'); p[0]=p[0].replace(/\B(?=(\d{3})+(?!\d))/g,','); s=p.join('.'); } return s; }
+  function count(el,to,dec,ms,sep){
+    if(!el) return; var t0=null; dec=dec||0;
+    function f(ts){ if(!t0) t0=ts; var k=Math.min(1,(ts-t0)/ms), e=1-Math.pow(1-k,3);
+      el.textContent=fmt(to*e,dec,sep); if(k<1) requestAnimationFrame(f); }
+    requestAnimationFrame(f);
+  }
+  function later(ms,fn){ setTimeout(fn,ms); }
+  function story(kind,box){
+    box.classList.add('dt-anim');
+    var run=function(){
+      box.classList.add('go');
+      if(kind==='menu'){
+        var rows=box.querySelectorAll('.mi'), bar=box.querySelector('.mb'), cnt=box.querySelector('.cnt'), tot=0, add=[3,2.5,3];
+        if(cnt) cnt.textContent='0.00';
+        Array.prototype.forEach.call(rows,function(r,i){
+          later(250+i*420,function(){ r.classList.add('on'); });
+          later(1700+i*450,function(){ r.classList.add('added'); tot+=add[i]; if(cnt) cnt.textContent=fmt(tot,2); bar.classList.add('bump'); later(220,function(){ bar.classList.remove('bump'); }); });
+        });
+      } else if(kind==='cut'){
+        var tr=box.querySelectorAll('tbody tr'), ems=box.querySelectorAll('.ct em, .cg em');
+        Array.prototype.forEach.call(tr,function(r,i){ later(700+i*380,function(){ r.classList.add('on','flash'); later(700,function(){ r.classList.remove('flash'); }); }); });
+        later(1900,function(){
+          if(ems[0]){ ems[0].innerHTML='<span>0</span> m²'; count(ems[0].firstChild,13.14,2,900); }
+          if(ems[2]){ ems[2].innerHTML='<span>0</span> $'; count(ems[2].firstChild,1116.90,2,1200,true); }
+        });
+      } else if(kind==='meter'){
+        var sp=box.querySelectorAll('.dial span'), from=4812, to=5046, t0=null, wa=box.querySelector('.wa'), tot=box.querySelector('.mt em'), lbp=box.querySelector('.ml em');
+        var paint=function(v){ var s=String(v).padStart(5,'0'); Array.prototype.forEach.call(sp,function(x,i){ if(x.textContent!==s[i]){ x.textContent=s[i]; x.classList.remove('tick'); void x.offsetWidth; x.classList.add('tick'); } }); };
+        paint(from);
+        later(400,function(){ (function f(ts){ if(!t0) t0=ts; var k=Math.min(1,(ts-t0)/1800), e=1-Math.pow(1-k,3); paint(Math.round(from+(to-from)*e)); if(k<1) requestAnimationFrame(f); })(performance.now()); });
+        later(2300,function(){ if(tot){ tot.innerHTML='<span>0</span> $'; count(tot.firstChild,88.92,2,900); } if(lbp){ lbp.innerHTML='<span>0</span> LBP'; count(lbp.firstChild,7958340,0,900,true); } });
+        later(3300,function(){ if(wa) wa.classList.add('on'); });
+      } else if(kind==='club'){
+        var door=box.querySelector('.door'); later(2600,function(){ if(door) door.classList.add('ok-on'); });
+      } else if(kind==='store'){
+        var ps=box.querySelectorAll('.sp');
+        Array.prototype.forEach.call(ps,function(x,i){ if(!x.querySelector('s')) return;
+          var em=x.querySelector('em'), now=parseFloat(em.textContent), old=parseFloat(x.querySelector('s').textContent);
+          em.innerHTML='<span>'+old+'</span> $';
+          later(900+i*350,function(){ x.classList.add('sale'); var t1=null;
+            (function f(ts){ if(!t1) t1=ts; var k=Math.min(1,(ts-t1)/700); em.firstChild.textContent=String(Math.round(old-(old-now)*k)); if(k<1) requestAnimationFrame(f); })(performance.now()); });
+        });
+      }
+    };
+    if('IntersectionObserver' in window){
+      var io=new IntersectionObserver(function(l){ if(l[0].isIntersecting){ io.disconnect(); run(); } },{threshold:.35});
+      io.observe(box);
+    } else run();
   }
   function teardown(){
     if(!d.classList.contains('dt-on')) return;
-    d.classList.remove('dt-on');
+    d.classList.remove('dt-on','dt-js','dt-p-home');
+    Array.prototype.forEach.call(document.querySelectorAll('.dt-rv'),function(x){ x.classList.remove('dt-rv','dt-in'); });
     d.className=d.className.replace(/\bdt-p-\w+/g,'').trim();
     Array.prototype.forEach.call(document.querySelectorAll('[data-dt]'),function(x){ x.parentNode && x.parentNode.removeChild(x); });
     Array.prototype.forEach.call(document.querySelectorAll('[data-dt-auth]'),function(x){ x.classList.remove('dt-auth'); });
