@@ -132,6 +132,7 @@ section{padding:64px 0}
 .pprice .pp-num{font-family:'Tajawal';font-size:28px;font-weight:800;line-height:1;color:var(--ink)}
 .pprice .pp-cur{font-size:15px;font-weight:800;color:var(--ink)}
 .pprice .pp-per{font-size:13.5px;color:var(--muted);font-weight:700}
+.pprice .pp-renew{flex-basis:100%;font-size:13px;color:var(--muted);font-weight:600}.pprice .pp-renew b{color:var(--ink)}
 .pprice .pp-old{font-size:13.5px;color:var(--muted);text-decoration:line-through;margin-inline-start:4px}
 .pprice .pp-badge{margin-inline-start:auto;font-size:11.5px;font-weight:800;color:#fff;background:var(--orange);border-radius:999px;padding:3px 10px;align-self:center}
 .pprice .pp-skel{display:block;width:60%;height:22px;border-radius:8px;align-self:center;
@@ -967,6 +968,8 @@ html[data-theme="daftar"] .pprice .pp-from{font-weight:500;font-size:12.5px;text
 html[data-theme="daftar"] .pprice .pp-num{font-size:30px;font-weight:700;color:var(--dt-ink)}
 html[data-theme="daftar"] .pprice .pp-cur{font-weight:600;color:var(--dt-ink)}
 html[data-theme="daftar"] .pprice .pp-per{font-weight:500}
+html[data-theme="daftar"] .pprice .pp-renew{text-align:end;font-weight:500;margin-top:2px}
+html[data-theme="daftar"] .plan .renew{margin-top:6px;font-size:15px}
 html[data-theme="daftar"] .pprice .pp-badge{flex-basis:100%;margin:6px 0 0;background:none;color:var(--dt-signal);padding:0;font-weight:600;font-size:12.5px;text-align:end;border-radius:0}
 html[data-theme="daftar"] .pcard>.btn{grid-area:cta;justify-self:end;align-self:end;margin-top:14px;background:#fff;color:var(--dt-ink);
   border:1px solid var(--dt-rule);padding:9px 16px;font-size:14px}
@@ -977,7 +980,7 @@ html[data-theme="daftar"] .pcard:hover>.btn{background:var(--dt-ink);border-colo
   html[data-theme="daftar"] .pcard .ico{width:44px;height:44px}
   html[data-theme="daftar"] .pcard ul{margin-top:12px;display:flex;flex-wrap:wrap;gap:4px 18px}
   html[data-theme="daftar"] .pcard .pprice{justify-content:flex-start;text-align:start;margin-top:16px;align-self:end}
-  html[data-theme="daftar"] .pprice .pp-from,html[data-theme="daftar"] .pprice .pp-badge{text-align:start}
+  html[data-theme="daftar"] .pprice .pp-from,html[data-theme="daftar"] .pprice .pp-badge,html[data-theme="daftar"] .pprice .pp-renew{text-align:start}
 }
 
 /* ---------- ما الجديد: سجلّ تغييرات ---------- */
@@ -1987,8 +1990,11 @@ html[data-theme="daftar"] .card h3{font-weight:700}
       if(window.siteLearn && p.badge_ar) siteLearn(p.badge_ar,p.badge_en);
       el.innerHTML='<span class="pp-from">يبدأ من</span>'+
         '<b class="pp-num" dir="ltr">'+esc(num(p.price_usd))+'</b><span class="pp-cur">$</span>'+
-        '<span class="pp-per">/ '+esc(periodOf(Number(p.days)||30))+'</span>'+
+        (Number(p.days)>=3650 ? '<span class="pp-per">دفعة واحدة</span>'
+          : Number(p.days)>=365 ? '<span class="pp-per">للسنة الأولى</span>'
+          : '<span class="pp-per">/ '+esc(periodOf(Number(p.days)||30))+'</span>')+
         (p.old_price_usd && Number(p.old_price_usd)>Number(p.price_usd)?'<s class="pp-old" dir="ltr">'+esc(num(p.old_price_usd))+' $</s>':'')+
+        (Number(p.days)>=365 && Number(p.days)<3650 ? '<span class="pp-renew"><span>التجديد السنوي</span> <b dir="ltr">'+esc(num(p.renew_price_usd!=null?p.renew_price_usd:p.price_usd))+' $</b></span>' : '')+
         (p.badge_ar?'<span class="pp-badge">'+esc(p.badge_ar)+'</span>':'');
     });
     if(window.siteRelang) siteRelang();
@@ -1999,5 +2005,6 @@ html[data-theme="daftar"] .card h3{font-weight:700}
 
 <script src="/assets/lang-engine.js"></script>
 <script src="/assets/site-i18n.js"></script>
+<script src="/assets/pwa-install.js" defer></script>
 </body>
 </html>

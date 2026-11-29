@@ -150,7 +150,8 @@ footer .wrap{display:flex;gap:16px;flex-wrap:wrap;align-items:center}
 <section id="price"><div class="wrap">
   <div class="sh"><h2 data-t="p_h"></h2><p data-t="p_p"></p></div>
   <div class="price">
-    <div class="amt"><span id="pAmt">36</span> <small>$ / <span data-t="year"></span></small></div>
+    <div class="amt"><span id="pAmt">36</span> <small>$ <span data-t="first"></span></small></div>
+    <div class="renew" id="pRenewBox" style="font-size:14.5px;opacity:.8;margin-top:4px"><span data-t="renew"></span> <b dir="ltr"><span id="pRenew">36</span> $</b></div>
     <p class="note" id="pTrial"></p>
     <ul>
       <li><i class="fa-solid fa-check"></i><span data-t="pl1"></span></li>
@@ -209,7 +210,7 @@ var T={
   w1:['المطاعم والمقاهي','Restaurants & cafés','Restaurants et cafés'], w2:['المحلات والمتاجر','Shops & stores','Boutiques et magasins'], w3:['صنّاع المحتوى','Content creators','Créateurs de contenu'],
   w4:['الأطباء والمهنيين','Doctors & professionals','Médecins et professionnels'], w5:['المدارس والنوادي','Schools & clubs','Écoles et clubs'], w6:['الفنانين والمصوّرين','Artists & photographers','Artistes et photographes'],
   p_h:['سعر واحد بسيط','One simple price','Un prix simple'], p_p:['كل الميزات مشمولة — بلا رسوم مخفية.','All features included — no hidden fees.','Toutes les fonctionnalités incluses — sans frais cachés.'],
-  year:['سنويًا','year','an'], trial:['تجربة مجانية {d} أيام','{d}-day free trial','Essai gratuit de {d} jours'],
+  year:['سنويًا','year','an'], first:['للسنة الأولى','first year','la première année'], renew:['التجديد السنوي','Yearly renewal','Renouvellement annuel'], trial:['تجربة مجانية {d} أيام','{d}-day free trial','Essai gratuit de {d} jours'],
   pl1:['صفحة باسمك على libanapps.com/l/','Your own page on libanapps.com/l/','Votre page sur libanapps.com/l/'],
   pl2:['روابط وأزرار غير محدودة','Unlimited links and buttons','Liens et boutons illimités'],
   pl3:['قوالب وألوان وخطوط قابلة للتعديل','Editable themes, colors and fonts','Thèmes, couleurs et polices modifiables'],
@@ -250,10 +251,11 @@ document.getElementById('claim').addEventListener('submit',function(e){
     setTimeout(function(){ location.href='/signup'; },1200);
   }).catch(function(err){ msg.textContent=String(err.message||err); msg.style.color='#dc2626'; });
 });
-rest('plans?product_code=eq.link&is_active=eq.true&select=price_usd&order=sort&limit=1').then(function(r){ if(r&&r[0]) document.getElementById('pAmt').textContent=Number(r[0].price_usd); }).catch(function(){});
+rest('plans?product_code=eq.link&is_active=eq.true&select=price_usd,renew_price_usd&order=sort&limit=1').then(function(r){ if(r&&r[0]){ document.getElementById('pAmt').textContent=Number(r[0].price_usd); document.getElementById('pRenew').textContent=Number(r[0].renew_price_usd!=null?r[0].renew_price_usd:r[0].price_usd); } }).catch(function(){});
 rest('products?code=eq.link&select=trial_days').then(function(r){ if(r&&r[0]&&r[0].trial_days){ TRIAL=r[0].trial_days; apply(); } }).catch(function(){});
 apply();
 })();
 </script>
+<script src="/assets/pwa-install.js" defer></script>
 </body>
 </html>

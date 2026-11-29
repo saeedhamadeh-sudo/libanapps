@@ -5119,6 +5119,25 @@ const LA_WORKER = {
       }
     }
 
+    // 0.65) تثبيت الموقع كتطبيق (PWA): manifest بيفتح على نفس الصفحة اللي ثبّت منها الزبون
+    //       (مثلاً /portal-trade/<محله>) — فكل زبون بيطلعلو تطبيقو هو.
+    if (url.pathname === '/app.webmanifest') {
+      let start = url.searchParams.get('s') || '/';
+      if (!/^\/(?!\/)[^\s<>"\\]*$/.test(start) || start.length > 300) start = '/';
+      let name = (url.searchParams.get('n') || '').replace(/[<>"\\\u0000-\u001f]/g, '').trim().slice(0, 45) || 'LibanApps';
+      const m = {
+        id: start, name, short_name: name.length > 12 ? 'LibanApps' : name,
+        start_url: start, scope: '/', display: 'standalone', orientation: 'any',
+        background_color: '#F2F4F6', theme_color: '#10283C', lang: 'ar', dir: 'auto',
+        icons: [
+          { src: '/assets/logo/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: '/assets/logo/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: '/assets/logo/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
+        ]
+      };
+      return new Response(JSON.stringify(m), { headers: { 'Content-Type': 'application/manifest+json; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } });
+    }
+
     // 0.7) تنزيل النسخة المحلية (Windows): رابط ثابت بيحوّل لآخر installer مسجّل بـ offline-update.json
     if (url.pathname === '/download/offline' || url.pathname === '/download/offline/') {
       try {
