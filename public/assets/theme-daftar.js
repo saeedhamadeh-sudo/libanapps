@@ -251,6 +251,12 @@
       sec.appendChild(aside);
     }
 
+    // شعار أبيض في التذييل
+    var fb=document.getElementById('footBrand');
+    if(fb && !document.querySelector('.dt-flogo')){
+      var lg=el('img','dt-flogo',null); lg.src='/assets/logo/libanapps-logo-white.png'; lg.alt='LibanApps'; lg.width=210; lg.height=54;
+      fb.parentNode.insertBefore(lg,fb);
+    }
     if(!learn()){ var n=0; (function retry(){ if(!learn() && n++<40) setTimeout(retry,100); })(); }
   }
   function teardown(){
