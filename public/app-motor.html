@@ -2553,7 +2553,7 @@ async function readingsVoid(c,after){
 function editReading(r,after){
   if(!r) return;
   var m=modal(t('edit_reading'),
-    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><label>'+esc(t('er_prev'))+'</label><input id="erp" class="valinput" inputmode="decimal" value="'+esc(r.prev_value)+'"></div>'+
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><label>'+esc(t('er_prev'))+'</label><input id="erp" class="valinput" inputmode="decimal" value="'+esc(r.prev_value)+'"'+(ME&&ME.is_main?'':' readonly title="'+esc(t('e_main_only'))+'" style="opacity:.6"')+'></div>'+
     '<div><label>'+esc(t('er_cur'))+'</label><input id="erv" class="valinput" inputmode="decimal" value="'+esc(r.value)+'"></div></div>'+
     '<div class="muted" id="erk" style="margin-top:6px"></div>'+
     (r.created_at?'<div class="muted" style="font-size:12px;margin-top:4px">'+esc(t('er_when',{d:dt(r.created_at)}))+'</div>':'')+
@@ -5049,7 +5049,7 @@ VIEWS.customers=async function(main){
     $('#ccount',main).innerHTML=esc(fmtN(list.length,0))+' · '+esc(t('total'))+': '+balHtml(tot);
     $('#ctb',main).innerHTML=list.slice(0,CF.lim).map(function(c){
       return '<tr data-cust="'+esc(c.id)+'" style="cursor:pointer"><td class="num">'+esc(c.code)+'</td><td><b>'+esc(c.name)+'</b>'+discChip(c)+'</td><td class="num">'+esc(c.barcode)+'</td><td>'+esc(planName(c.plan_id))+'</td><td>'+esc(c.box)+'</td><td>'+esc(c.area)+'</td><td>'+esc(c.collector_name||'')+'</td>'+
-        '<td><span class="chip '+(c.is_active?'on':'off')+'">'+esc(c.is_active?t('active'):t('inactive'))+'</span>'+(c.archived?' <span class="chip gray">'+esc(t('archived'))+'</span>':'')+'</td><td>'+balHtml(c.balance)+'</td><td class="num">'+(isAdmin()?'<button class="btn ghost sm" data-prev="'+esc(c.id)+'" title="'+esc(t('edit'))+'">✏️ '+esc(fmtN(c.read_now?c.read_now_prev:c.last_value))+'</button>':esc(fmtN(c.read_now?c.read_now_prev:c.last_value)))+'</td><td class="num">'+(c.read_now?'<b>'+esc(fmtN(c.read_now_value))+'</b>':'<span class="muted">—</span>')+'</td>'+(adm?'<td><button class="btn danger sm" data-ccx="'+esc(c.id)+'" title="'+esc(t('cc_btn'))+'">🗑️</button></td>':'')+'</tr>'; }).join('')||'<tr><td colspan="12" class="muted">'+esc(custLoading?t('loading'):t('no_results'))+'</td></tr>';
+        '<td><span class="chip '+(c.is_active?'on':'off')+'">'+esc(c.is_active?t('active'):t('inactive'))+'</span>'+(c.archived?' <span class="chip gray">'+esc(t('archived'))+'</span>':'')+'</td><td>'+balHtml(c.balance)+'</td><td class="num">'+(ME&&ME.is_main?'<button class="btn ghost sm" data-prev="'+esc(c.id)+'" title="'+esc(t('edit'))+'">✏️ '+esc(fmtN(c.read_now?c.read_now_prev:c.last_value))+'</button>':esc(fmtN(c.read_now?c.read_now_prev:c.last_value)))+'</td><td class="num">'+(c.read_now?'<b>'+esc(fmtN(c.read_now_value))+'</b>':'<span class="muted">—</span>')+'</td>'+(adm?'<td><button class="btn danger sm" data-ccx="'+esc(c.id)+'" title="'+esc(t('cc_btn'))+'">🗑️</button></td>':'')+'</tr>'; }).join('')||'<tr><td colspan="12" class="muted">'+esc(custLoading?t('loading'):t('no_results'))+'</td></tr>';
     $('#cmore',main).innerHTML=list.length>CF.lim?'<button class="btn ghost" id="cmb">'+esc(t('more'))+' ('+esc(list.length-CF.lim)+')</button>':'';
     var mb=$('#cmb',main); if(mb) mb.addEventListener('click',function(){ CF.lim+=300; paint(); });
   }
@@ -5172,6 +5172,7 @@ async function editCustomer(id){
       return '<div'+st+'><label>'+esc(t(k))+'</label><input data-f="'+k+'" type="'+(ty==='number'?'text':ty)+'"'+(ty==='number'?' inputmode="decimal"':'')+' value="'+esc(v)+'"></div>';
     }).join('')+(sec[0]==='sec_meter'?'<div><label>&nbsp;</label><button class="btn alt full" type="button" id="cgeo">'+esc(t('my_location'))+'</button></div>':'')+'</div>';
   }).join('')+'<div id="cmsg" class="err msg" style="margin-top:10px"></div>';
+  if(!newc&&!(ME&&ME.is_main)){ var irf=$('[data-f=initial_reading]',m.body); if(irf){ irf.readOnly=true; irf.title=t('e_main_only'); irf.style.opacity='.6'; } }   // ضبط العداد السابق: المدير الأساسي بس
   $('#cgeo',m.body).addEventListener('click',function(){ var b=this; if(!navigator.geolocation) return toast(t('gps_bad'),'e'); busy(b,true,t('gps_wait'));
     navigator.geolocation.getCurrentPosition(function(p){ $('[data-f=lat]',m.body).value=p.coords.latitude.toFixed(7); $('[data-f=lng]',m.body).value=p.coords.longitude.toFixed(7); busy(b,false); },
       function(){ busy(b,false); toast(t('gps_bad'),'e'); },{enableHighAccuracy:true,timeout:20000}); });
@@ -5808,7 +5809,7 @@ VIEWS.settings=async function(main){
     '<p class="muted" id="rawhint">'+esc(t('rawbt_hint'))+'</p><button class="btn alt" id="ptest">'+esc(t('test_print'))+'</button>'+
     '</div>'+(adm?'<div class="card" id="sbk"></div><div class="card" id="sdom"></div><div class="card" id="swc"></div>'+lblCard():'')+
     (adm?'<div class="card"><h3>📥 '+esc(t('old_prog'))+'</h3><p class="muted" style="margin-top:0">'+esc(t('old_prog_hint'))+'</p><div class="row">'+
-      '<button class="btn acc" id="cprevpdf">📄 '+esc(t('prev_pdf'))+'</button><button class="btn acc" id="cinvimp">🧾 '+esc(t('inv_imp'))+'</button><button class="btn acc" id="cstimp">📑 '+esc(t('st_imp'))+'</button></div></div>':'')+
+      (ME&&ME.is_main?'<button class="btn acc" id="cprevpdf">📄 '+esc(t('prev_pdf'))+'</button>':'')+'<button class="btn acc" id="cinvimp">🧾 '+esc(t('inv_imp'))+'</button><button class="btn acc" id="cstimp">📑 '+esc(t('st_imp'))+'</button></div></div>':'')+
 ''; 
   if(ME.staff_id){
     h+='<div class="card"><h3>🔐 '+esc(t('tfa'))+' — <span class="chip '+(ME.totp_enabled?'on':'gray')+'">'+esc(ME.totp_enabled?t('tfa_on'):t('tfa_off'))+'</span></h3><div id="tfabox">'+
