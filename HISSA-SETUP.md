@@ -12,7 +12,7 @@
 ## خطوات التشغيل (مرّة وحدة)
 1. **Supabase › SQL Editor:** شغّل `db/upgrade-hissa.sql` (آمن للتكرار). آخر سطر بيطلع جدول تحقق — كلّو لازم يكون `true`.
 2. **Supabase › Storage › Settings:** ارفع «Global file size limit» لحجم أكبر فيديو متوقّع (مثلاً 2GB). بدون هيك رفع الفيديوهات الكبيرة بيفشل (الخطأ بيظهر للأستاذ).
-3. **Cloudflare R2 (للفيديوهات):** فعّل R2 من لوحة Cloudflare، اعمل bucket اسمو `hissa-media`، وشيل الـ`#` عن أسطر `[[r2_buckets]]` بـ `wrangler.toml`. قبل هيك كل شي بيشتغل على Supabase Storage.
+3. **Cloudflare R2:** مفعّل — الـbucket `hissa-media` مربوط بـ `wrangler.toml` (binding `HISSA_R2`).
 4. Push على `main` — الـWorker بينشر لحالو. جرّب بـ incognito.
 
 ## المساحة لكل أستاذ (من /super › حصّة)
