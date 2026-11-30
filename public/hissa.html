@@ -136,6 +136,7 @@ svg.i{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-widt
 /* حماية المحتوى */
 .protect,.protect *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .protect img,.protect canvas,.protect video{-webkit-user-drag:none;pointer-events:auto}
+#pageWm{position:fixed;inset:0;z-index:45;pointer-events:none;background-repeat:repeat}
 .shield{position:fixed;inset:0;z-index:90;background:#0b1020;color:#fff;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;font-weight:800}
 @media print{body *{display:none!important}body::before{content:'المحتوى محمي — الطباعة غير مسموحة';display:block;padding:40px;font-size:20px}}
 @media (max-width:620px){.who h1{font-size:21px}.av{width:70px;height:70px;font-size:28px;border-radius:20px}.idbox{grid-template-columns:1fr}}
@@ -242,6 +243,7 @@ svg.i{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-widt
 </div>
 
 <div class="mod hidden" id="setMod"><div class="box protect-off" id="setBox"></div></div>
+<div id="pageWm" class="hidden" aria-hidden="true"></div>
 <div class="shield hidden" id="shield"><div data-t="shield"></div></div>
 
 <script src="/assets/config.js"></script>
@@ -1566,6 +1568,8 @@ var T={
  e_bad_code:['الرمز غلط','Wrong code','Code incorrect'], e_expired:['انتهت المهلة — ادخل من جديد','Timed out — log in again','Délai expiré'],
  e_bad_old:['كلمة المرور الحالية غلط','Current password is wrong','Mot de passe actuel incorrect'], e_bad_email:['الإيميل غير صحيح','Invalid email','E-mail invalide'],
  e_email_taken:['هذا الإيميل مستعمل','Email already used','E-mail déjà utilisé'], e_not_registered:['هذا الرقم غير مسجّل — اعمل حساب جديد','Number not registered — sign up','Numéro non inscrit'],
+ e_device_limit:['هذا الحساب مربوط بـ {m} أجهزة. إذا غيّرت جهازك، اطلب من الأستاذ يفك الجهاز القديم.','This account is already linked to {m} devices. If you changed your device, ask the teacher to unlink the old one.','Ce compte est déjà lié à {m} appareils. Demandez à l’enseignant de délier l’ancien.'],
+ e_device_required:['المتصفح منع حفظ بيانات الجهاز — جرّب متصفح تاني أو اطفي الوضع الخاص','Your browser blocked device storage — try another browser or leave private mode','Le navigateur bloque le stockage — essayez un autre navigateur'],
  e_net:['تعذّر الاتصال — تأكد من الإنترنت','Connection failed — check your internet','Connexion impossible']
 };
 var LANGS=['ar','en','fr'], LANG='ar';
@@ -1591,6 +1595,16 @@ function api(path,body){
 var TK_KEY='hissa_tk_'+SLUG, TOKEN=null;
 try{ TOKEN=localStorage.getItem(TK_KEY); }catch(e){}
 function setToken(v){ TOKEN=v; try{ if(v) localStorage.setItem(TK_KEY,v); else localStorage.removeItem(TK_KEY); }catch(e){} }
+// معرّف ثابت لهالجهاز (الحساب بينربط بعدد أجهزة محدد)
+var DEVICE=(function(){
+  var k='hissa_dev', v=null;
+  try{ v=localStorage.getItem(k); }catch(e){}
+  if(!v){ var m=document.cookie.match(/(?:^|; )hissa_dev=([0-9a-f]{32})/); if(m) v=m[1]; }
+  if(!/^[0-9a-f]{32}$/.test(v||'')){ v=Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(16)),function(b){ return ('0'+b.toString(16)).slice(-2); }).join(''); }
+  try{ localStorage.setItem(k,v); }catch(e){}
+  try{ document.cookie='hissa_dev='+v+'; path=/; max-age=63072000; samesite=lax; secure'; }catch(e){}
+  return v;
+})();
 function devLabel(){ var u=navigator.userAgent||''; var d=/iPhone/.test(u)?'iPhone':/iPad/.test(u)?'iPad':/Android/.test(u)?'Android':/Windows/.test(u)?'Windows':/Mac/.test(u)?'Mac':'Web';
   var b=/Edg\//.test(u)?'Edge':/Chrome\//.test(u)?'Chrome':/Safari\//.test(u)?'Safari':/Firefox\//.test(u)?'Firefox':''; return (d+' '+b).trim(); }
 
@@ -1633,20 +1647,20 @@ function loginIdent(){ var raw=$('#lgPhone').value.trim(); if(raw.indexOf('@')>0
 async function afterLogin(r){
   if(r && r.ok && r.token){ setToken(r.token); authMsg(''); await loadMe(); return; }
   if(r && r.reason==='need_2fa'){ TICKET=r.ticket; loginStep('lg2fa'); $('#tfaCode').value=''; $('#tfaCode').focus(); authMsg(''); return; }
-  authMsg(errT((r&&(r.reason||r.error))||'bad_login',{m:r&&r.minutes}));
+  authMsg(errT((r&&(r.reason||r.error))||'bad_login',{m:r&&(r.minutes||r.max)}));
 }
 function busy(b,on){ if(b) b.disabled=!!on; }
 $('#authTabs').addEventListener('click',function(e){ var b=e.target.closest('[data-a]'); if(b) authView(b.dataset.a); });
 $('#lgBtn').addEventListener('click',async function(){
   var id=loginIdent(), pw=$('#lgPass').value; if(!id||!pw) return authMsg(errT('bad_login'));
-  busy(this,1); try{ await afterLogin(await rpc('hissa_login',{p_slug:SLUG,p_phone:id,p_password:pw,p_label:devLabel()})); }catch(e){ authMsg(t('e_net')+' — '+e.message); } busy(this,0);
+  busy(this,1); try{ await afterLogin(await rpc('hissa_login',{p_slug:SLUG,p_phone:id,p_password:pw,p_label:devLabel(),p_device:DEVICE})); }catch(e){ authMsg(t('e_net')+' — '+e.message); } busy(this,0);
 });
 $('#lgPass').addEventListener('keydown',function(e){ if(e.key==='Enter') $('#lgBtn').click(); });
 $('#suBtn').addEventListener('click',async function(){
   var nm=$('#suName').value.trim(), ph=ccSu?ccSu.full():$('#suPhone').value, pw=$('#suPass').value;
   if(nm.length<2) return authMsg(errT('bad_name')); if(pw.length<6) return authMsg(errT('short_password'));
   if(/^\+?972/.test(ph.replace(/\s/g,''))) return authMsg(errT('bad_phone'));
-  busy(this,1); try{ var r=await rpc('hissa_signup',{p_slug:SLUG,p_name:nm,p_phone:ph,p_password:pw,p_label:devLabel()}); await afterLogin(r); }catch(e){ authMsg(t('e_net')+' — '+e.message); } busy(this,0);
+  busy(this,1); try{ var r=await rpc('hissa_signup',{p_slug:SLUG,p_name:nm,p_phone:ph,p_password:pw,p_label:devLabel(),p_device:DEVICE}); await afterLogin(r); }catch(e){ authMsg(t('e_net')+' — '+e.message); } busy(this,0);
 });
 $('#waStart').addEventListener('click',function(){ loginStep('lgWa'); $('#waStep1').classList.remove('hidden'); $('#waStep2').classList.add('hidden'); authMsg(''); });
 $('#waBack').addEventListener('click',function(e){ e.preventDefault(); loginStep('lgPw'); authMsg(''); });
@@ -1658,7 +1672,7 @@ $('#waSend').addEventListener('click',async function(){
 });
 $('#waVerify').addEventListener('click',async function(){
   var ph=ccWa?ccWa.full():$('#waPhone').value, code=$('#waCode').value.replace(/\D/g,'');
-  busy(this,1); var r=await api('wa/verify',{slug:SLUG,phone:ph,code:code,purpose:'login',label:devLabel()}).catch(function(){ return {error:t('e_net')}; }); busy(this,0);
+  busy(this,1); var r=await api('wa/verify',{slug:SLUG,phone:ph,code:code,purpose:'login',label:devLabel(),device:DEVICE}).catch(function(){ return {error:t('e_net')}; }); busy(this,0);
   if(r.error && !r.reason) return authMsg(r.error);
   await afterLogin(r);
 });
@@ -1666,7 +1680,7 @@ $('#tfaBtn').addEventListener('click',async function(){
   busy(this,1); var r=await api('2fa/login',{ticket:TICKET,code:$('#tfaCode').value}).catch(function(){ return {error:'net'}; }); busy(this,0);
   if(r.ok) return afterLogin(r);
   if(r.error==='expired'){ loginStep('lgPw'); }
-  authMsg(errT(r.error||'bad_code'));
+  authMsg(errT(r.error||r.reason||'bad_code',{m:r.max||''}));
 });
 $('#tfaCode').addEventListener('keydown',function(e){ if(e.key==='Enter') $('#tfaBtn').click(); });
 $('#waCode').addEventListener('keydown',function(e){ if(e.key==='Enter') $('#waVerify').click(); });
@@ -1678,10 +1692,11 @@ async function loadMe(){
   if(!r || !r.ok){ setToken(null); showAuth(); if(r&&r.reason&&r.reason!=='session') authMsg(errT(r.reason)); return; }
   ME=r.student; ACC=r.access||{}; SUBS=r.subs||[];
   $('#authCard').classList.add('hidden'); $('#setBtn').classList.remove('hidden');
+  var pw=$('#pageWm'); pw.style.backgroundImage=tileBg(false); pw.style.opacity='.7'; pw.classList.remove('hidden');
   paintMe(); paintPkgs(); paintLessons();
 }
 function showAuth(){
-  ME=null; ACC={}; SUBS=[];
+  ME=null; ACC={}; SUBS=[]; $('#pageWm').classList.add('hidden');
   $('#authCard').classList.remove('hidden'); $('#meCard').classList.add('hidden'); $('#setBtn').classList.add('hidden');
   if(PG && !PG.allow_signup) $('#authTabs [data-a="signup"]').classList.add('hidden');
   loginStep('lgPw'); paintPkgs(); paintLessons();

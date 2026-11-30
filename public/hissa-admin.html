@@ -1846,11 +1846,22 @@ async function studentModal(id){
     (pays.length?'<div class="tbw" style="margin-top:8px"><table class="tb"><tr><th>التاريخ</th><th>المبلغ</th><th>المصدر</th><th>ملاحظة</th></tr>'+pays.map(function(p){ return '<tr><td class="small">'+fmtDT(p.created_at)+'</td><td>'+money(p.amount)+(p.orig_currency&&p.orig_currency!==PG.currency?' <span class="muted small">('+p.orig_amount+' '+esc(p.orig_currency)+')</span>':'')+'</td><td>'+(p.source==='whish'?'Whish':'يدوي')+'</td><td class="small">'+esc(p.note)+'</td></tr>'; }).join('')+'</table></div>':'')+'</div>'+
     '<div class="card" style="box-shadow:none;border:1px solid var(--line)"><h3>الأمان</h3><div class="row">'+
     '<input id="sdPw" placeholder="كلمة مرور جديدة" dir="ltr" style="max-width:200px"><button class="btn sm" type="button" id="sdPwBtn">إعادة تعيين كلمة المرور</button>'+
-    '<button class="btn o sm" type="button" id="sdKick">خروج من كل الأجهزة</button>'+(tf?'<button class="btn o sm" type="button" id="sdTfa">إلغاء التحقق بخطوتين</button>':'')+'</div>'+
-    '<div class="muted small" id="sdDevs" style="margin-top:8px"></div><div class="msg" id="sdSecMsg"></div></div>'+
+    '<button class="btn o sm" type="button" id="sdKick">تسجيل خروج من كل الأجهزة</button>'+(tf?'<button class="btn o sm" type="button" id="sdTfa">إلغاء التحقق بخطوتين</button>':'')+'</div>'+
+    '<div style="margin-top:12px"><div class="row"><b>الأجهزة المربوطة</b><span class="muted small">(الحد: '+PG.max_devices+')</span><div class="sp"></div><button class="btn r sm" type="button" id="sdUnbindAll">فك كل الأجهزة</button></div>'+
+    '<div id="sdDevs" class="small" style="margin-top:6px">…</div><p class="muted small" style="margin:6px 0 0">إذا التلميذ غيّر تلفونو أو مسح المتصفح، فك الجهاز القديم حتى يقدر يفوت من الجديد.</p></div>'+
+    '<div class="msg" id="sdSecMsg"></div></div>'+
     '<div class="row"><div class="sp"></div><button class="btn r sm" type="button" id="sdDel">حذف التلميذ</button></div>';
   openMod(h,true);
-  sb.rpc('hissa_student_devices',{p_student:id}).then(function(r){ var d=r.data||[]; $('#sdDevs')&&($('#sdDevs').textContent=d.length?'الأجهزة المفتوحة: '+d.map(function(x){ return (x.label||'جهاز')+' ('+fmtDT(x.last_seen)+')'; }).join('، '):'ما في أجهزة مفتوحة'); });
+  function loadDevs(){ sb.rpc('hissa_student_devices',{p_student:id}).then(function(r){ var box=$('#sdDevs'); if(!box) return;
+    if(r.error){ box.textContent=errText(r.error); return; }
+    var d=r.data||[]; box.innerHTML=d.length?d.map(function(x){ return '<div class="row" style="border:1px solid var(--line);border-radius:10px;padding:6px 10px;margin-bottom:6px"><b>'+esc(x.label||'جهاز')+'</b>'+
+      (x.online?'<span class="tag ok">فاتح</span>':'<span class="tag grey">مسكّر</span>')+'<span class="muted small">آخر استعمال '+fmtDT(x.last_seen)+'</span><div class="sp"></div><button class="btn r sm" type="button" data-unbind="'+x.id+'">فك</button></div>'; }).join(''):'<span class="muted">ما في أجهزة مربوطة — أول جهاز بيفوت منو بينربط.</span>';
+    $$('[data-unbind]',box).forEach(function(b){ b.onclick=async function(){ if(!confirm('فك هالجهاز؟ التلميذ بيطلع منو، وبيقدر يربط جهاز جديد مكانو.')) return;
+      var u=await sb.rpc('hissa_device_unbind',{p_device:b.dataset.unbind}); if(u.error) return say('sdSecMsg',errText(u.error)); say('sdSecMsg','تم فك الجهاز ✓',true); loadDevs(); }; });
+  }); }
+  loadDevs();
+  $('#sdUnbindAll').onclick=async function(){ if(!confirm('فك كل أجهزة التلميذ؟ بيطلع من كل مكان، وأول جهاز بيفوت منو بينربط من جديد.')) return;
+    var u=await sb.rpc('hissa_student_unbind_all',{p_student:id}); if(u.error) return say('sdSecMsg',errText(u.error)); say('sdSecMsg','تم فك كل الأجهزة ✓',true); loadDevs(); };
   async function refresh(msgId,txt){ await loadStudents(); await loadDash(); paintShell(); if(TAB==='students') paintStudents(); await studentModal(id); if(txt) say(msgId,txt,true); }
   $('#sdSave').onclick=async function(){
     var ph=$('#sdPhone').value.replace(/\D/g,'');
@@ -1881,7 +1892,7 @@ async function studentModal(id){
     var r=await sb.rpc('hissa_student_set_password',{p_student:id,p_password:p}); if(r.error) return say('sdSecMsg',errText(r.error));
     say('sdSecMsg','تم ✓ — كلمة المرور الجديدة: '+p+' (طلع من كل الأجهزة)',true);
   };
-  $('#sdKick').onclick=async function(){ var r=await sb.rpc('hissa_student_kick',{p_student:id}); if(r.error) return say('sdSecMsg',errText(r.error)); say('sdSecMsg','تم تسجيل خروجه من '+r.data.removed+' جهاز',true); $('#sdDevs').textContent='ما في أجهزة مفتوحة'; };
+  $('#sdKick').onclick=async function(){ var r=await sb.rpc('hissa_student_kick',{p_student:id}); if(r.error) return say('sdSecMsg',errText(r.error)); say('sdSecMsg','تم تسجيل خروجه من '+r.data.removed+' جهاز (الأجهزة بتضل مربوطة)',true); loadDevs(); };
   var tb=$('#sdTfa'); if(tb) tb.onclick=async function(){ var r=await sb.rpc('hissa_student_reset_2fa',{p_student:id}); if(r.error) return say('sdSecMsg',errText(r.error)); TFA=TFA.filter(function(x){ return x!==id; }); say('sdSecMsg','تم إلغاء التحقق بخطوتين',true); tb.remove(); };
   $('#sdDel').onclick=async function(){
     if(!confirm('حذف التلميذ «'+s.full_name+'» مع اشتراكاته نهائياً؟')) return;
@@ -1953,10 +1964,10 @@ function paintSettings(){
     '<div class="row"><input id="sDevName" placeholder="اسم التلفون (مثلاً: Samsung A54)" style="max-width:260px"><button class="btn" type="button" id="sPair">ربط تلفون جديد</button></div><div class="msg" id="sMsgW"></div></div>'+
   // الحماية
   '<div class="card"><h3>الحماية والتسجيل</h3>'+
-    '<div class="g3"><div class="f"><label>عدد الأجهزة المسموح لكل تلميذ</label><select id="sMax">'+[1,2,3,4,5].map(function(n){ return '<option value="'+n+'">'+n+'</option>'; }).join('')+'</select></div>'+
+    '<div class="g3"><div class="f"><label>عدد الأجهزة المربوطة لكل تلميذ</label><select id="sMax">'+[1,2,3,4,5].map(function(n){ return '<option value="'+n+'">'+n+'</option>'; }).join('')+'</select></div>'+
     '<div class="f"><label>وضوح العلامة المائية (%)</label><input id="sWm" type="number" min="5" max="45" value="'+esc(P.wm_opacity)+'" dir="ltr"></div>'+
     '<div class="f"><label>&nbsp;</label><label class="ck"><input type="checkbox" id="sSign"'+(P.allow_signup?' checked':'')+'> التسجيل الذاتي مفتوح</label></div></div>'+
-    '<p class="muted small">لما التلميذ يفتح جهاز زيادة عن الحد، أقدم جهاز بيطلع تلقائياً. كل فيديو وعرض ونص عليه اسم التلميذ ورقمه وهاتفه.</p>'+
+    '<p class="muted small">كل تلميذ بينربط حسابو بأول أجهزة بيفوت منها لحد هالعدد، وأي جهاز جديد بعدها بينرفض. إذا غيّر تلفونو، بتفك الجهاز القديم من صفحة التلميذ. واسم التلميذ ورقمه وهاتفه علامة مائية على كل الشاشة والفيديو والعروض.</p>'+
     '<button class="btn" type="button" id="sSave3">حفظ</button><div class="msg" id="sMsg3"></div></div>'+
   // الدخول
   '<div class="card"><h3>دخول اللوحة</h3>'+

@@ -202,6 +202,20 @@ create table if not exists public.hissa_sessions (
   expires_at  timestamptz not null default now() + interval '90 days'
 );
 alter table public.hissa_sessions add column if not exists via text not null default 'pw';   -- pw | wa
+alter table public.hissa_sessions add column if not exists device_hash text not null default '';
+alter table public.hissa_2fa_tickets add column if not exists device text not null default '';
+
+-- الأجهزة المربوطة بكل تلميذ: أول N أجهزة بتنربط، وأي جهاز جديد بعدها بينرفض
+-- لحد ما الأستاذ يفك جهاز من اللوحة (مثلاً إذا التلميذ غيّر تلفونو)
+create table if not exists public.hissa_bound_devices (
+  id          uuid primary key default gen_random_uuid(),
+  student_id  uuid not null references public.hissa_students(id) on delete cascade,
+  device_hash text not null,
+  label       text not null default '',
+  created_at  timestamptz not null default now(),
+  last_seen   timestamptz not null default now()
+);
+create unique index if not exists hissa_bound_devices_uq on public.hissa_bound_devices (student_id, device_hash);
 create index if not exists hissa_sessions_student_idx on public.hissa_sessions (student_id, created_at);
 
 create table if not exists public.hissa_subs (
@@ -391,8 +405,9 @@ alter table public.hissa_devices         enable row level security;
 alter table public.hissa_domains         enable row level security;
 alter table public.hissa_panel           enable row level security;
 alter table public.hissa_2fa_tickets     enable row level security;
+alter table public.hissa_bound_devices   enable row level security;
 
-revoke all on public.hissa_student_secrets, public.hissa_sessions, public.hissa_devices, public.hissa_panel, public.hissa_2fa_tickets from anon, authenticated;
+revoke all on public.hissa_student_secrets, public.hissa_sessions, public.hissa_devices, public.hissa_panel, public.hissa_2fa_tickets, public.hissa_bound_devices from anon, authenticated;
 revoke all on public.hissa_pages, public.hissa_packages, public.hissa_lessons, public.hissa_students,
               public.hissa_subs, public.hissa_payments, public.hissa_domains from anon;
 
@@ -760,46 +775,68 @@ end $$;
 revoke all on function public._hissa_new_student(uuid, text, text, text) from public, anon, authenticated;
 
 drop function if exists public._hissa_open_session(uuid, text);
-create or replace function public._hissa_open_session(p_student uuid, p_label text, p_via text default 'pw')
+drop function if exists public._hissa_open_session(uuid, text, text);
+drop function if exists public._hissa_finish_login(uuid, text, text);
+
+-- ربط الجهاز: جهاز معروف ✓ — جهاز جديد بينربط إذا في محل — غير هيك بينرفض (device_limit)
+create or replace function public._hissa_bind(p_student uuid, p_device text, p_label text)
 returns text language plpgsql security definer set search_path = public, extensions as $$
-declare tok text; mx integer; n integer;
+declare mx integer; n integer; h text;
 begin
+  if coalesce(length(p_device),0) < 16 then raise exception 'device_required'; end if;
+  h := encode(digest('hissa-dev|' || p_device,'sha256'),'hex');
+  update public.hissa_bound_devices set last_seen = now(), label = left(coalesce(nullif(p_label,''), label), 80)
+   where student_id = p_student and device_hash = h;
+  if found then return h; end if;
   select p.max_devices into mx from public.hissa_pages p
     join public.hissa_students s on s.page_id = p.id where s.id = p_student;
-  delete from public.hissa_sessions where student_id = p_student and expires_at < now();
-  select count(*) into n from public.hissa_sessions where student_id = p_student;
-  -- حد الأجهزة: أقدم جهاز بيطلع تلقائياً
-  if n >= coalesce(mx, 2) then
-    delete from public.hissa_sessions where token_hash in (
-      select token_hash from public.hissa_sessions where student_id = p_student
-      order by last_seen asc limit (n - coalesce(mx, 2) + 1));
-  end if;
+  select count(*) into n from public.hissa_bound_devices where student_id = p_student;
+  if n >= coalesce(mx, 2) then raise exception 'device_limit'; end if;
+  insert into public.hissa_bound_devices (student_id, device_hash, label)
+  values (p_student, h, left(coalesce(p_label,''), 80));
+  return h;
+end $$;
+revoke all on function public._hissa_bind(uuid, text, text) from public, anon, authenticated;
+
+create or replace function public._hissa_open_session(p_student uuid, p_label text, p_via text, p_device text)
+returns text language plpgsql security definer set search_path = public, extensions as $$
+declare tok text; h text;
+begin
+  h := public._hissa_bind(p_student, p_device, p_label);
+  delete from public.hissa_sessions where student_id = p_student and (expires_at < now() or device_hash = h);
   tok := encode(gen_random_bytes(24),'hex');
-  insert into public.hissa_sessions (token_hash, student_id, label, via)
+  insert into public.hissa_sessions (token_hash, student_id, label, via, device_hash)
   values (encode(digest(tok,'sha256'),'hex'), p_student, left(coalesce(p_label,''), 80),
-          case when p_via = 'wa' then 'wa' else 'pw' end);
+          case when p_via = 'wa' then 'wa' else 'pw' end, h);
   perform set_config('hissa.sys', '1', true);
   update public.hissa_students set last_login = now() where id = p_student;
   return tok;
 end $$;
-revoke all on function public._hissa_open_session(uuid, text, text) from public, anon, authenticated;
+revoke all on function public._hissa_open_session(uuid, text, text, text) from public, anon, authenticated;
 
--- بعد كلمة المرور / كود واتساب: إذا التحقق بخطوتين مفعّل منرجّع تذكرة بدل الجلسة
-create or replace function public._hissa_finish_login(p_student uuid, p_label text, p_via text)
+-- بعد كلمة المرور / كود واتساب: فحص الجهاز أولاً، وإذا التحقق بخطوتين مفعّل منرجّع تذكرة بدل الجلسة
+create or replace function public._hissa_finish_login(p_student uuid, p_label text, p_via text, p_device text)
 returns jsonb language plpgsql security definer set search_path = public, extensions as $$
-declare on2 boolean; tk text;
+declare on2 boolean; tk text; mx integer; n integer;
 begin
+  if coalesce(length(p_device),0) < 16 then return jsonb_build_object('ok', false, 'reason', 'device_required'); end if;
+  if not exists (select 1 from public.hissa_bound_devices where student_id = p_student
+                  and device_hash = encode(digest('hissa-dev|' || p_device,'sha256'),'hex')) then
+    select p.max_devices into mx from public.hissa_pages p join public.hissa_students s on s.page_id = p.id where s.id = p_student;
+    select count(*) into n from public.hissa_bound_devices where student_id = p_student;
+    if n >= coalesce(mx, 2) then return jsonb_build_object('ok', false, 'reason', 'device_limit', 'max', coalesce(mx,2)); end if;
+  end if;
   select coalesce(totp_on, false) into on2 from public.hissa_student_secrets where student_id = p_student;
   if coalesce(on2, false) then
     delete from public.hissa_2fa_tickets where expires_at < now();
     tk := encode(gen_random_bytes(24),'hex');
-    insert into public.hissa_2fa_tickets (ticket_hash, student_id, label, via)
-    values (encode(digest(tk,'sha256'),'hex'), p_student, left(coalesce(p_label,''),80), p_via);
+    insert into public.hissa_2fa_tickets (ticket_hash, student_id, label, via, device)
+    values (encode(digest(tk,'sha256'),'hex'), p_student, left(coalesce(p_label,''),80), p_via, p_device);
     return jsonb_build_object('ok', false, 'reason', 'need_2fa', 'ticket', tk);
   end if;
-  return jsonb_build_object('ok', true, 'token', public._hissa_open_session(p_student, p_label, p_via));
+  return jsonb_build_object('ok', true, 'token', public._hissa_open_session(p_student, p_label, p_via, p_device));
 end $$;
-revoke all on function public._hissa_finish_login(uuid, text, text) from public, anon, authenticated;
+revoke all on function public._hissa_finish_login(uuid, text, text, text) from public, anon, authenticated;
 
 -- ============================================================
 --  7) لوحة الأستاذ
@@ -874,9 +911,39 @@ declare pid uuid;
 begin
   select page_id into pid from public.hissa_students where id = p_student;
   if pid is null or not public.hissa_owned(pid) then raise exception 'not allowed'; end if;
-  return coalesce((select jsonb_agg(jsonb_build_object('label', label, 'created_at', created_at, 'last_seen', last_seen)
-                   order by last_seen desc) from public.hissa_sessions
-                   where student_id = p_student and expires_at > now()), '[]'::jsonb);
+  return coalesce((select jsonb_agg(jsonb_build_object('id', d.id, 'label', d.label, 'created_at', d.created_at,
+                     'last_seen', d.last_seen,
+                     'online', exists (select 1 from public.hissa_sessions x where x.student_id = p_student
+                                        and x.device_hash = d.device_hash and x.expires_at > now()))
+                   order by d.created_at) from public.hissa_bound_devices d
+                   where d.student_id = p_student), '[]'::jsonb);
+end $$;
+
+-- فك جهاز (التلميذ غيّر تلفونو): بينحذف الربط وبيطلع من هالجهاز
+create or replace function public.hissa_device_unbind(p_device uuid)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare d public.hissa_bound_devices%rowtype; pid uuid;
+begin
+  select * into d from public.hissa_bound_devices where id = p_device;
+  if not found then raise exception 'not found'; end if;
+  select page_id into pid from public.hissa_students where id = d.student_id;
+  if not public.hissa_owned(pid) then raise exception 'not allowed'; end if;
+  delete from public.hissa_sessions where student_id = d.student_id and device_hash = d.device_hash;
+  delete from public.hissa_bound_devices where id = d.id;
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- فك كل أجهزة التلميذ
+create or replace function public.hissa_student_unbind_all(p_student uuid)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare pid uuid; n integer;
+begin
+  select page_id into pid from public.hissa_students where id = p_student;
+  if pid is null or not public.hissa_owned(pid) then raise exception 'not allowed'; end if;
+  delete from public.hissa_sessions where student_id = p_student;
+  delete from public.hissa_bound_devices where student_id = p_student;
+  get diagnostics n = row_count;
+  return jsonb_build_object('ok', true, 'removed', n);
 end $$;
 
 -- اشتراك يدوي من الأستاذ (p_charge = يخصم من رصيد التلميذ)
@@ -1017,7 +1084,8 @@ begin
       from public.hissa_lessons l where l.page_id = pg.id and l.is_active), '[]'::jsonb));
 end $$;
 
-create or replace function public.hissa_signup(p_slug text, p_name text, p_phone text, p_password text, p_label text default '')
+drop function if exists public.hissa_signup(text, text, text, text, text);
+create or replace function public.hissa_signup(p_slug text, p_name text, p_phone text, p_password text, p_label text default '', p_device text default '')
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare pg public.hissa_pages%rowtype; st public.hissa_students; tok text;
 begin
@@ -1027,6 +1095,7 @@ begin
     return jsonb_build_object('ok', false, 'reason', 'page_inactive');
   end if;
   if not pg.allow_signup then return jsonb_build_object('ok', false, 'reason', 'signup_closed'); end if;
+  if coalesce(length(p_device),0) < 16 then return jsonb_build_object('ok', false, 'reason', 'device_required'); end if;
   begin
     st := public._hissa_new_student(pg.id, p_name, p_phone, p_password);
   exception when others then
@@ -1035,11 +1104,12 @@ begin
     end if;
     raise;
   end;
-  tok := public._hissa_open_session(st.id, p_label);
+  tok := public._hissa_open_session(st.id, p_label, 'pw', p_device);
   return jsonb_build_object('ok', true, 'token', tok, 'code', st.code);
 end $$;
 
-create or replace function public.hissa_login(p_slug text, p_phone text, p_password text, p_label text default '')
+drop function if exists public.hissa_login(text, text, text, text);
+create or replace function public.hissa_login(p_slug text, p_phone text, p_password text, p_label text default '', p_device text default '')
 returns jsonb language plpgsql security definer set search_path = public, extensions as $$
 declare pg public.hissa_pages%rowtype; st public.hissa_students%rowtype;
         sc public.hissa_student_secrets%rowtype; tok text;
@@ -1070,7 +1140,7 @@ begin
   end if;
   if not st.is_active then return jsonb_build_object('ok', false, 'reason', 'student_inactive'); end if;
   update public.hissa_student_secrets set failed_count = 0, locked_until = null where student_id = st.id;
-  return public._hissa_finish_login(st.id, p_label, 'pw');
+  return public._hissa_finish_login(st.id, p_label, 'pw', p_device);
 end $$;
 
 create or replace function public.hissa_logout(p_token text)
@@ -1320,7 +1390,8 @@ begin
 end $$;
 
 -- ===== للـWorker فقط =====
-create or replace function public.hissa_wa_login(p_slug text, p_phone text, p_label text default '')
+drop function if exists public.hissa_wa_login(text, text, text);
+create or replace function public.hissa_wa_login(p_slug text, p_phone text, p_label text default '', p_device text default '')
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare pg public.hissa_pages%rowtype; st public.hissa_students%rowtype;
 begin
@@ -1332,7 +1403,7 @@ begin
   select * into st from public.hissa_students where page_id = pg.id and phone = public._hissa_phone(p_phone);
   if not found then return jsonb_build_object('ok', false, 'reason', 'not_registered'); end if;
   if not st.is_active then return jsonb_build_object('ok', false, 'reason', 'student_inactive'); end if;
-  return public._hissa_finish_login(st.id, p_label, 'wa');
+  return public._hissa_finish_login(st.id, p_label, 'wa', p_device);
 end $$;
 
 create or replace function public.hissa_wa_set_phone(p_token text, p_phone text)
@@ -1377,7 +1448,12 @@ begin
    where ticket_hash = encode(digest(coalesce(p_ticket,''),'sha256'),'hex') and expires_at > now()
   returning * into t;
   if not found then return jsonb_build_object('ok', false, 'reason', 'expired'); end if;
-  return jsonb_build_object('ok', true, 'token', public._hissa_open_session(t.student_id, t.label, t.via));
+  begin
+    return jsonb_build_object('ok', true, 'token', public._hissa_open_session(t.student_id, t.label, t.via, t.device));
+  exception when others then
+    if sqlerrm in ('device_limit','device_required') then return jsonb_build_object('ok', false, 'reason', sqlerrm); end if;
+    raise;
+  end;
 end $$;
 
 create or replace function public.hissa_2fa_get(p_token text)
@@ -1463,7 +1539,7 @@ end $$;
 
 do $$ declare f text; begin
   foreach f in array array[
-    'public.hissa_wa_login(text, text, text)', 'public.hissa_wa_set_phone(text, text)',
+    'public.hissa_wa_login(text, text, text, text)', 'public.hissa_wa_set_phone(text, text)',
     'public.hissa_2fa_ticket(text)', 'public.hissa_2fa_ticket_finish(text)', 'public.hissa_2fa_get(text)',
     'public.hissa_2fa_set(text, text, text)', 'public.hissa_panel_wa(text)', 'public.hissa_panel_set_wa(uuid, text)']
   loop
@@ -1652,8 +1728,8 @@ end $$;
 --  11) صلاحيات تنفيذ الدوال
 -- ============================================================
 grant execute on function public.hissa_public(text)                                   to anon, authenticated;
-grant execute on function public.hissa_signup(text, text, text, text, text)           to anon, authenticated;
-grant execute on function public.hissa_login(text, text, text, text)                  to anon, authenticated;
+grant execute on function public.hissa_signup(text, text, text, text, text, text)     to anon, authenticated;
+grant execute on function public.hissa_login(text, text, text, text, text)            to anon, authenticated;
 grant execute on function public.hissa_logout(text)                                   to anon, authenticated;
 grant execute on function public.hissa_me(text)                                       to anon, authenticated;
 grant execute on function public.hissa_subscribe(text, uuid)                          to anon, authenticated;
@@ -1671,6 +1747,8 @@ revoke all on function public.hissa_student_add(uuid, text, text, text)         
 revoke all on function public.hissa_student_set_password(uuid, text)                  from anon;
 revoke all on function public.hissa_student_kick(uuid)                                from anon;
 revoke all on function public.hissa_student_devices(uuid)                             from anon;
+revoke all on function public.hissa_device_unbind(uuid)                               from anon;
+revoke all on function public.hissa_student_unbind_all(uuid)                          from anon;
 revoke all on function public.hissa_grant(uuid, uuid, boolean)                        from anon;
 revoke all on function public.hissa_sub_cancel(uuid)                                  from anon;
 revoke all on function public.hissa_credit(uuid, numeric, text)                       from anon;

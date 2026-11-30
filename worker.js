@@ -5307,7 +5307,7 @@ async function hissaWa(request, env, op) {
   await sbPatch(env, `phone_otps?id=eq.${chk.otp.id}`, { used_at: new Date().toISOString() });
   try {
     if (purpose === 'login') {
-      const r = await hRpc(env, 'hissa_wa_login', { p_slug: slug, p_phone: phone, p_label: String(b.label || '').slice(0, 80) });
+      const r = await hRpc(env, 'hissa_wa_login', { p_slug: slug, p_phone: phone, p_label: String(b.label || '').slice(0, 80), p_device: String(b.device || '').slice(0, 80) });
       return json(200, r);
     }
     const r = await hRpc(env, 'hissa_wa_set_phone', { p_token: b.token, p_phone: phone });
