@@ -2104,6 +2104,9 @@ var D={
  ctd_val:['الرقم المعروض لليوم','Figure to show today','Montant affiché aujourd’hui'],
  ctd_hint:['هذا رقم للعرض فقط لهذا اليوم — لا يغيّر الإيصالات ولا الصناديق ولا كشوفات الحساب. يرجع تلقائياً للمجموع الفعلي من الغد.','Display only, for today — receipts, boxes and statements are not changed. Back to the actual total tomorrow.','Affichage seulement pour aujourd’hui — reçus et caisses inchangés. Retour au total réel demain.'],
  ctd_reset:['إرجاع للمجموع الفعلي','Back to actual','Revenir au réel'],
+ pl_cust:['عدد الزبائن','Customers','Clients'],
+ pl_cust_hint:['المشتركون الفعّالون — اضغط لعرض اللائحة (الرقم الصغير يشمل الموقوفين)','Active customers — click to list (small number includes inactive)','Clients actifs — cliquez pour la liste'],
+ pl_none:['بلا اشتراك','No plan','Sans abonnement'],
  rf_set_hint:['تُضاف تلقائياً كفاتورة «إعادة وصل خط» عند وصل أي زبون مقطوع (يمكن الإعفاء عند الوصل). 0 = بدون رسوم.','Added automatically as a “Reconnection” bill when a cut customer is reconnected (can be waived). 0 = no fee.','Ajoutés automatiquement à la reconnexion (exonération possible). 0 = sans frais.'],
  rf_billed:['فاتورة إعادة وصل {v}','Reconnection bill {v}','Facture reconnexion {v}'],
  stk_neg:['بيع أكثر من الموجود — يجب إدخال الكمية','Sold more than in stock','Vendu plus que le stock'],
@@ -5737,13 +5740,18 @@ VIEWS.whish=async function(main){
    ========================================================= */
 VIEWS.plans=async function(main){
   var me=await call('motor_me'); PLANS=me.plans||[]; SITE=me.site;
+  if(!CUST.length) try{ await loadCustomers(); }catch(e){}
+  var PC={}; CUST.forEach(function(c){ if(c.deleted) return; var k=c.plan_id||''; var o=PC[k]=PC[k]||{a:0,n:0}; o.n++; if(c.is_active&&!c.archived) o.a++; });   // عدد الزبائن بكل اشتراك
   main.innerHTML='<div class="card" id="mpc"></div><div class="card"><h3>⚡ '+esc(t('kwh_general'))+'</h3><div class="row"><input id="kp" type="text" inputmode="decimal" value="'+esc(SITE.kwh_price)+'" style="max-width:200px"><b>'+esc(sym(mainCur()))+' / '+esc(t('kwh'))+'</b><button class="btn" id="kps">'+esc(t('save'))+'</button></div>'+
     '<p class="muted" style="margin-bottom:0">'+esc(t('plan_hint'))+'</p></div>'+
     '<div class="toolbar"><b>'+esc(t('plans_t'))+'</b><span class="sp"></span><button class="btn" id="padd">'+esc(t('new_plan'))+'</button></div>'+
-    '<div class="tw"><table><thead><tr><th>'+esc(t('name'))+'</th><th>'+esc(t('amps'))+'</th><th>'+esc(t('kind'))+'</th><th>'+esc(t('fee'))+'</th><th>'+esc(t('kwh_price'))+'</th><th>'+esc(t('status'))+'</th><th></th></tr></thead><tbody>'+
-    (PLANS.map(function(p){ return '<tr><td><b>'+esc(p.name)+'</b></td><td class="num">'+esc(fmtN(p.amps))+'</td><td>'+esc(p.kind==='fixed'?t('kind_fixed'):t('kind_meter'))+'</td><td class="num">'+esc(money(p.fee))+'</td>'+
+    '<div class="tw"><table><thead><tr><th>'+esc(t('name'))+'</th><th>'+esc(t('amps'))+'</th><th>'+esc(t('kind'))+'</th><th>'+esc(t('fee'))+'</th><th>'+esc(t('kwh_price'))+'</th><th>'+esc(t('pl_cust'))+'</th><th>'+esc(t('status'))+'</th><th></th></tr></thead><tbody>'+
+    (PLANS.map(function(p){ var pc=PC[p.id]||{a:0,n:0}; return '<tr><td><b>'+esc(p.name)+'</b></td><td class="num">'+esc(fmtN(p.amps))+'</td><td>'+esc(p.kind==='fixed'?t('kind_fixed'):t('kind_meter'))+'</td><td class="num">'+esc(money(p.fee))+'</td>'+
       '<td class="num">'+(p.kind==='fixed'?'—':(p.kwh_price!=null?esc(money(p.kwh_price).replace(/\.?0+$/,'')):'<span class="muted">'+esc(fmtN(SITE.kwh_price,4))+' ('+esc(t('kwh_general'))+')</span>'))+'</td>'+
-      '<td><span class="chip '+(p.is_active?'on':'off')+'">'+esc(p.is_active?t('active'):t('staff_off'))+'</span></td><td><button class="btn ghost sm" data-pe="'+esc(p.id)+'">'+esc(t('edit'))+'</button></td></tr>'; }).join('')||'<tr><td colspan="7" class="muted">'+esc(t('no_results'))+'</td></tr>')+'</tbody></table></div>';
+      '<td class="num"><a href="#" data-pcust="'+esc(p.id)+'" title="'+esc(t('pl_cust_hint'))+'"><b>'+esc(fmtN(pc.a,0))+'</b></a>'+(pc.n>pc.a?' <span class="muted" style="font-size:12px">/ '+esc(fmtN(pc.n,0))+'</span>':'')+'</td>'+
+      '<td><span class="chip '+(p.is_active?'on':'off')+'">'+esc(p.is_active?t('active'):t('staff_off'))+'</span></td><td><button class="btn ghost sm" data-pe="'+esc(p.id)+'">'+esc(t('edit'))+'</button></td></tr>'; }).join('')||'<tr><td colspan="8" class="muted">'+esc(t('no_results'))+'</td></tr>')+'</tbody>'+
+    '<tfoot><tr><td colspan="5"><b>'+esc(t('total'))+'</b>'+(PC['']&&PC[''].n?' <span class="muted" style="font-size:12px">('+esc(t('pl_none'))+': '+esc(fmtN(PC[''].a,0))+')</span>':'')+'</td><td class="num"><b>'+esc(fmtN(CUST.filter(function(c){ return !c.deleted&&c.is_active&&!c.archived; }).length,0))+'</b></td><td colspan="2"></td></tr></tfoot></table></div>';
+  $$('[data-pcust]',main).forEach(function(a){ a.addEventListener('click',function(e){ e.preventDefault(); CF.plan=a.dataset.pcust; CF.st='on'; CF.q=''; CF.lim=200; go('customers'); }); });
   $('#kps',main).addEventListener('click',async function(){ var b=this, v=$('#kp',main).value.trim(); if(v===''||!isFinite(Number(v))) return toast(t('e_bad_amount'),'e');
     busy(b,true); try{ SITE=await call('motor_settings_save',{p_data:{kwh_price:v}}); toast(t('saved'),'s'); }catch(e){ toast(errText(e),'e'); } busy(b,false); });
   monthPriceCard($('#mpc',main));
