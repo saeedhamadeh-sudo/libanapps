@@ -709,10 +709,24 @@ html[data-theme="daftar"] nav.dt-compact .links{flex:none}
   html[data-theme="daftar"] nav .row .btn.sm{padding:8px 11px;font-size:13px}
   html[data-theme="daftar"] nav .brand img{height:26px;max-width:110px}
   html[data-theme="daftar"] .lang-btns button{padding:5px 6px}
-  html[data-theme="daftar"] nav .row>.btn-g{display:none}
 }
 html[data-theme="daftar"] nav .links .dt-mlink{display:none}
-@media(max-width:560px){html[data-theme="daftar"] nav.dt-open .links .dt-mlink{display:block;font-weight:600;color:var(--dt-ink)}}
+html[data-theme="daftar"] .dt-short{display:none}
+@media(max-width:560px){html[data-theme="daftar"] .dt-full{display:none}html[data-theme="daftar"] .dt-short{display:inline}}
+/* الهاتف: زرّا الدخول والتسجيل ظاهران، واللغة تنطوي على اللغة الحالية */
+@media(max-width:560px){
+  html[data-theme="daftar"] nav .row>.btn.sm{padding:7px 9px;font-size:12.5px;border-radius:8px}
+  html[data-theme="daftar"] .lang-btns{position:relative}
+  html[data-theme="daftar"] .lang-btns:not(.dt-lopen) button:not(.active){display:none}
+  html[data-theme="daftar"] .lang-btns:not(.dt-lopen) button.active{box-shadow:none;background:transparent;padding:5px 7px}
+  html[data-theme="daftar"] .lang-btns:not(.dt-lopen) button.active::after{content:'';display:inline-block;width:0;height:0;margin-inline-start:4px;vertical-align:middle;
+    border-inline:3.5px solid transparent;border-top:4.5px solid currentColor}
+  html[data-theme="daftar"] .lang-btns.dt-lopen{position:absolute;z-index:5;box-shadow:0 10px 24px -12px rgba(16,40,60,.5);background:#fff}
+}
+@media(max-width:380px){
+  html[data-theme="daftar"] nav .brand img{max-width:80px!important;height:22px!important}
+  html[data-theme="daftar"] nav .row>.btn.sm{padding:7px 7px;font-size:12px}
+}
 
 /* ---------- الأزرار ---------- */
 html[data-theme="daftar"] .btn{border-radius:10px;font-weight:600;font-size:15px;padding:12px 22px;
@@ -1648,6 +1662,22 @@ html[data-theme="daftar"] .dt-store .sp:hover i{transform:scale(1.04) rotate(-1.
       if(window.ResizeObserver) new ResizeObserver(fit).observe(row);
       if(window.MutationObserver) new MutationObserver(function(){ requestAnimationFrame(fit); }).observe(links,{subtree:true,characterData:true,childList:true});
       if(document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+    }
+    // الهاتف: «تسجيل الدخول» بتصير «دخول» (نفس الكبسة، نص أقصر)
+    Array.prototype.forEach.call(document.querySelectorAll('nav .row > .btn-g'),function(g){
+      var fix=function(){ var t=(g.textContent||'').trim(); if(t==='تسجيل الدخول' && !g.querySelector('.dt-full')){ g.innerHTML='<span class="dt-full">تسجيل الدخول</span><span class="dt-short">دخول</span>'; } };
+      fix(); if(window.MutationObserver) new MutationObserver(fix).observe(g,{childList:true});
+    });
+    // الهاتف: كبسة اللغة الحالية بتفتح الخيارات، واختيار لغة بيسكّرها
+    var lb=document.getElementById('langBtns');
+    if(lb && !lb.dataset.dtl){ lb.dataset.dtl='1';
+      lb.addEventListener('click',function(e){
+        if(window.innerWidth>560) return;
+        var b=e.target.closest('button'); if(!b) return;
+        if(!lb.classList.contains('dt-lopen') && b.classList.contains('active')){ e.stopPropagation(); e.preventDefault(); lb.classList.add('dt-lopen'); return; }
+        lb.classList.remove('dt-lopen');
+      },true);
+      document.addEventListener('click',function(e){ if(!lb.contains(e.target)) lb.classList.remove('dt-lopen'); });
     }
     // على الهاتف: رابط الدخول/حسابي ينتقل إلى القائمة
     var g=row && row.querySelector(':scope > .btn-g');

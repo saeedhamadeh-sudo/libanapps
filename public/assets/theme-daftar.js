@@ -236,6 +236,22 @@
       if(window.MutationObserver) new MutationObserver(function(){ requestAnimationFrame(fit); }).observe(links,{subtree:true,characterData:true,childList:true});
       if(document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
     }
+    // الهاتف: «تسجيل الدخول» بتصير «دخول» (نفس الكبسة، نص أقصر)
+    Array.prototype.forEach.call(document.querySelectorAll('nav .row > .btn-g'),function(g){
+      var fix=function(){ var t=(g.textContent||'').trim(); if(t==='تسجيل الدخول' && !g.querySelector('.dt-full')){ g.innerHTML='<span class="dt-full">تسجيل الدخول</span><span class="dt-short">دخول</span>'; } };
+      fix(); if(window.MutationObserver) new MutationObserver(fix).observe(g,{childList:true});
+    });
+    // الهاتف: كبسة اللغة الحالية بتفتح الخيارات، واختيار لغة بيسكّرها
+    var lb=document.getElementById('langBtns');
+    if(lb && !lb.dataset.dtl){ lb.dataset.dtl='1';
+      lb.addEventListener('click',function(e){
+        if(window.innerWidth>560) return;
+        var b=e.target.closest('button'); if(!b) return;
+        if(!lb.classList.contains('dt-lopen') && b.classList.contains('active')){ e.stopPropagation(); e.preventDefault(); lb.classList.add('dt-lopen'); return; }
+        lb.classList.remove('dt-lopen');
+      },true);
+      document.addEventListener('click',function(e){ if(!lb.contains(e.target)) lb.classList.remove('dt-lopen'); });
+    }
     // على الهاتف: رابط الدخول/حسابي ينتقل إلى القائمة
     var g=row && row.querySelector(':scope > .btn-g');
     if(g && links && !links.querySelector('.dt-mlink')){
