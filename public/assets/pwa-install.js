@@ -46,15 +46,15 @@
     ar:{title:'ثبّت LibanApps على جهازك',sub:'يفتح كتطبيق من الشاشة الرئيسية، بنقرة واحدة.',install:'تثبيت',later:'لاحقًا',
         iosTitle:'تثبيت LibanApps على الآيفون',s1:'اضغط زر المشاركة',s1b:'في أسفل الشاشة (أو أعلاها على الآيباد).',
         s2:'اختر «إضافة إلى الشاشة الرئيسية»',s2b:'إذا لم يظهر، مرّر القائمة إلى الأسفل.',s3:'اضغط «إضافة»',s3b:'تظهر أيقونة LibanApps بين تطبيقاتك.',
-        safari:'على الآيفون، افتح هذه الصفحة في Safari لتتمكّن من تثبيتها.',done:'تم',close:'إغلاق'},
+        safari:'على الآيفون، افتح هذه الصفحة في Safari لتتمكّن من تثبيتها.',done:'تم',close:'إغلاق',btn:'ثبّت التطبيق',mTitle:'تثبيت LibanApps',m1:'افتح قائمة المتصفح',m1b:'النقاط الثلاث ⋮ أعلى الشاشة (أو أسفلها).',m2:'اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية»',m2b:'على الكمبيوتر: أيقونة التثبيت في شريط العنوان.',m3:'اضغط «تثبيت»',m3b:'تظهر أيقونة LibanApps مع تطبيقاتك.',inapp:'أنت داخل متصفح تطبيق (فيسبوك/واتساب…). افتح الصفحة في Chrome لتتمكّن من التثبيت.'},
     en:{title:'Install LibanApps on your device',sub:'Opens like an app from your home screen, in one tap.',install:'Install',later:'Later',
         iosTitle:'Install LibanApps on iPhone',s1:'Tap the Share button',s1b:'At the bottom of the screen (top on iPad).',
         s2:'Choose “Add to Home Screen”',s2b:'If you don’t see it, scroll the menu down.',s3:'Tap “Add”',s3b:'The LibanApps icon appears with your apps.',
-        safari:'On iPhone, open this page in Safari to install it.',done:'Done',close:'Close'},
+        safari:'On iPhone, open this page in Safari to install it.',done:'Done',close:'Close',btn:'Install app',mTitle:'Install LibanApps',m1:'Open the browser menu',m1b:'The three dots ⋮ at the top (or bottom) of the screen.',m2:'Choose “Install app” or “Add to Home screen”',m2b:'On a computer: the install icon in the address bar.',m3:'Tap “Install”',m3b:'The LibanApps icon appears with your apps.',inapp:'You are inside an app browser (Facebook/WhatsApp…). Open this page in Chrome to install it.'},
     fr:{title:'Installez LibanApps sur votre appareil',sub:'S’ouvre comme une application depuis l’écran d’accueil.',install:'Installer',later:'Plus tard',
         iosTitle:'Installer LibanApps sur iPhone',s1:'Touchez le bouton Partager',s1b:'En bas de l’écran (en haut sur iPad).',
         s2:'Choisissez « Sur l’écran d’accueil »',s2b:'S’il n’apparaît pas, faites défiler le menu.',s3:'Touchez « Ajouter »',s3b:'L’icône LibanApps apparaît parmi vos applications.',
-        safari:'Sur iPhone, ouvrez cette page dans Safari pour l’installer.',done:'Terminé',close:'Fermer'}
+        safari:'Sur iPhone, ouvrez cette page dans Safari pour l’installer.',done:'Terminé',close:'Fermer',btn:'Installer l’app',mTitle:'Installer LibanApps',m1:'Ouvrez le menu du navigateur',m1b:'Les trois points ⋮ en haut (ou en bas) de l’écran.',m2:'Choisissez « Installer l’application » ou « Ajouter à l’écran d’accueil »',m2b:'Sur ordinateur : l’icône d’installation dans la barre d’adresse.',m3:'Touchez « Installer »',m3b:'L’icône LibanApps apparaît avec vos applications.',inapp:'Vous êtes dans le navigateur d’une app (Facebook/WhatsApp…). Ouvrez cette page dans Chrome pour l’installer.'}
   };
   function lang(){
     var l=null;
@@ -84,7 +84,11 @@
     '.la-pwa-d li::before{content:counter(s);width:28px;height:28px;border-radius:50%;background:#10283C;color:#fff;display:grid;place-items:center;font-size:13px;font-weight:600}'+
     '.la-pwa-d li b{display:flex;align-items:center;gap:8px;font-size:15px}.la-pwa-d li span{display:block;font-size:13.5px;color:#5A6B7A;margin-top:2px}'+
     '.la-pwa-d li svg{width:22px;height:22px;flex:none}.la-pwa-d .note{background:#FFF6EC;border-radius:10px;padding:10px 12px;font-size:13.5px;margin:0 0 12px}'+
-    '.la-pwa-d .ac{display:flex;justify-content:flex-end;margin-top:16px}';
+    '.la-pwa-d .ac{display:flex;justify-content:flex-end;margin-top:16px}'+
+    '.la-inst{display:inline-flex;align-items:center;gap:6px;flex-shrink:0;white-space:nowrap;font:inherit;font-size:14px;font-weight:600;cursor:pointer;'+
+      'border:1px solid #146C45;color:#146C45;background:#fff;border-radius:9px;padding:7px 12px;transition:background-color .15s ease,color .15s ease}'+
+    '.la-inst:hover{background:#146C45;color:#fff}.la-inst svg{width:18px;height:18px;flex:none}'+
+    '@media(max-width:640px){.la-inst span{display:none}.la-inst{padding:7px 9px}}@media(max-width:430px){.la-inst{padding:6px 7px}.la-inst svg{width:17px;height:17px}}';
   function style(){ if(D.getElementById('laPwaCss')) return; var s=D.createElement('style'); s.id='laPwaCss'; s.textContent=CSS; D.head.appendChild(s); }
   var SHARE='<svg viewBox="0 0 24 24" fill="none" stroke="#1F6FEB" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M5 11v8a2 2 0 002 2h10a2 2 0 002-2v-8"/></svg>';
   var ADD='<svg viewBox="0 0 24 24" fill="none" stroke="#10283C" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg>';
@@ -121,6 +125,33 @@
     D.body.appendChild(m);
   }
 
+  function menuHelp(){
+    style();
+    var inApp=/FBAN|FBAV|Instagram|WhatsApp|Line\/|wv\)/i.test(UA);
+    var m=D.createElement('div'); m.className='la-pwa-m'; m.dir=dirOf();
+    var DOTS='<svg viewBox="0 0 24 24" fill="#10283C" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>';
+    m.innerHTML='<div class="la-pwa-d" role="dialog" aria-modal="true"><h3><img src="/assets/logo/icon-192.png" alt="">'+t('mTitle')+'</h3>'+
+      (inApp?'<p class="note">'+t('inapp')+'</p>':'')+
+      '<ol><li><div><b>'+t('m1')+' '+DOTS+'</b><span>'+t('m1b')+'</span></div></li>'+
+      '<li><div><b>'+t('m2')+' '+ADD+'</b><span>'+t('m2b')+'</span></div></li>'+
+      '<li><div><b>'+t('m3')+'</b><span>'+t('m3b')+'</span></div></li></ol>'+
+      '<div class="ac"><button type="button" class="go">'+t('done')+'</button></div></div>';
+    m.querySelector('.go').addEventListener('click',function(){ m.remove(); });
+    D.body.appendChild(m);
+  }
+  // زر ثابت «ثبّت التطبيق» بالشريط العلوي (موجود دائمًا، مش بس لما المتصفح يعرض التثبيت)
+  var IC='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 7v7M9 11l3 3 3-3"/></svg>';
+  function navButton(){
+    var row=D.querySelector('nav .row'); if(!row || row.querySelector('.la-inst')) return;
+    style();
+    var b=D.createElement('button'); b.type='button'; b.className='la-inst'; b.setAttribute('data-la-noi18n','');
+    var paint=function(){ b.innerHTML=IC+'<span>'+t('btn')+'</span>'; b.setAttribute('aria-label',t('btn')); b.title=t('btn'); };
+    paint(); b.addEventListener('click',function(){ W.LAInstall(); });
+    var lang=row.querySelector('.lang-btns');
+    if(lang) row.insertBefore(b,lang.nextSibling); else row.appendChild(b);
+    var lb=D.getElementById('langBtns'); if(lb) lb.addEventListener('click',function(){ setTimeout(paint,30); });
+  }
+  if(D.readyState==='loading') D.addEventListener('DOMContentLoaded',navButton); else navButton();
   function install(){
     if(deferred){
       var p=deferred; deferred=null;
@@ -129,10 +160,10 @@
       return;
     }
     if(IOS){ iosHelp(); return; }
-    hideBar();
+    hideBar(); menuHelp();
   }
   // متاح للصفحات (مثلاً زر «ثبّت التطبيق» بأي مكان): window.LAInstall()
-  W.LAInstall=function(){ try{ localStorage.removeItem(KEY); }catch(e){} if(deferred||IOS) install(); };
+  W.LAInstall=function(){ try{ localStorage.removeItem(KEY); }catch(e){} install(); };
   W.LAInstallable=function(){ return !!deferred || IOS; };
 
   W.addEventListener('beforeinstallprompt',function(e){
