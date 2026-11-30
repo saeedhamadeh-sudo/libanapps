@@ -114,12 +114,12 @@ create table if not exists public.hissa_packages (
   created_at  timestamptz not null default now()
 );
 create index if not exists hissa_packages_page_idx on public.hissa_packages (page_id, sort);
-do $$ begin
-  alter table public.hissa_packages add constraint hissa_packages_vals check (
+alter table public.hissa_packages add column if not exists inc_audio boolean not null default true;
+alter table public.hissa_packages drop constraint if exists hissa_packages_vals;
+alter table public.hissa_packages add constraint hissa_packages_vals check (
         period in ('week','month','quarter','year') and price >= 0
-    and (inc_text or inc_video or inc_slides)
+    and (inc_text or inc_video or inc_slides or inc_audio)
     and char_length(name) between 1 and 80 and char_length(description) <= 500);
-exception when duplicate_object then null; end $$;
 
 create table if not exists public.hissa_lessons (
   id          uuid primary key default gen_random_uuid(),
@@ -140,13 +140,15 @@ create table if not exists public.hissa_lessons (
   updated_at  timestamptz not null default now()
 );
 create index if not exists hissa_lessons_page_idx on public.hissa_lessons (page_id, sort);
-do $$ begin
-  alter table public.hissa_lessons add constraint hissa_lessons_vals check (
-        kind in ('text','video','slides') and jsonb_typeof(slides) = 'array'
+-- مقاطع صوتية (سلسلة) لدرس «صوتيات» أو مع درس فيديو: [{"p":"h-…/x.mp3","t":"العنوان","m":"audio/mpeg","s":123}]
+alter table public.hissa_lessons add column if not exists audios jsonb not null default '[]'::jsonb;
+alter table public.hissa_lessons drop constraint if exists hissa_lessons_vals;
+alter table public.hissa_lessons add constraint hissa_lessons_vals check (
+        kind in ('text','video','slides','audio') and jsonb_typeof(slides) = 'array'
+    and jsonb_typeof(audios) = 'array' and jsonb_array_length(audios) <= 100
     and jsonb_array_length(slides) <= 400
     and char_length(title) <= 150 and char_length(section) <= 80
     and char_length(summary) <= 500 and char_length(body) <= 200000);
-exception when duplicate_object then null; end $$;
 
 create table if not exists public.hissa_students (
   id            uuid primary key default gen_random_uuid(),
@@ -234,6 +236,7 @@ create table if not exists public.hissa_subs (
   source        text not null default 'balance',
   created_at    timestamptz not null default now()
 );
+alter table public.hissa_subs add column if not exists inc_audio boolean not null default false;
 create index if not exists hissa_subs_student_idx on public.hissa_subs (student_id, expires_at desc);
 create index if not exists hissa_subs_page_idx on public.hissa_subs (page_id, created_at desc);
 do $$ begin
@@ -357,6 +360,11 @@ begin
   for x in select * from jsonb_array_elements(new.slides) loop
     if jsonb_typeof(x) <> 'string' or left(x #>> '{}', length(pre)) <> pre then
       raise exception 'bad slide path';
+    end if;
+  end loop;
+  for x in select * from jsonb_array_elements(new.audios) loop
+    if jsonb_typeof(x) <> 'object' or left(coalesce(x->>'p',''), length(pre)) <> pre then
+      raise exception 'bad audio path';
     end if;
   end loop;
   new.updated_at := now();
@@ -699,6 +707,7 @@ returns jsonb language sql stable security definer set search_path = public as $
     'text',   coalesce(bool_or(inc_text), false),
     'video',  coalesce(bool_or(inc_video), false),
     'slides', coalesce(bool_or(inc_slides), false),
+    'audio',  coalesce(bool_or(inc_audio), false),
     'until',  max(expires_at))
   from public.hissa_subs
   where student_id = p_student and status = 'active' and expires_at > now();
@@ -722,13 +731,13 @@ begin
     update public.hissa_subs
        set expires_at = expires_at + make_interval(days => d),
            price = price + coalesce(p_price,0),
-           inc_text = pk.inc_text, inc_video = pk.inc_video, inc_slides = pk.inc_slides,
+           inc_text = pk.inc_text, inc_video = pk.inc_video, inc_slides = pk.inc_slides, inc_audio = pk.inc_audio,
            package_name = pk.name
      where id = s.id returning * into s;
   else
-    insert into public.hissa_subs (page_id, student_id, package_id, package_name, inc_text, inc_video, inc_slides,
+    insert into public.hissa_subs (page_id, student_id, package_id, package_name, inc_text, inc_video, inc_slides, inc_audio,
                                    price, expires_at, source)
-    values (st.page_id, p_student, pk.id, pk.name, pk.inc_text, pk.inc_video, pk.inc_slides,
+    values (st.page_id, p_student, pk.id, pk.name, pk.inc_text, pk.inc_video, pk.inc_slides, pk.inc_audio,
             coalesce(p_price,0), now() + make_interval(days => d), p_source)
     returning * into s;
   end if;
@@ -860,7 +869,8 @@ begin
                        where page_id = p_page and status = 'matched' and created_at >= m),
     'lessons',       (select jsonb_build_object('text', count(*) filter (where kind='text'),
                                                 'video', count(*) filter (where kind='video'),
-                                                'slides', count(*) filter (where kind='slides'))
+                                                'slides', count(*) filter (where kind='slides'),
+                                                'audio', count(*) filter (where kind='audio'))
                         from public.hissa_lessons where page_id = p_page),
     'devices',       (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'label', label, 'is_active', is_active,
                                       'last_seen', last_seen, 'last_app', last_app, 'created_at', created_at)
@@ -1074,12 +1084,13 @@ begin
       'auto_pay', exists (select 1 from public.hissa_devices d where d.page_id = pg.id and d.is_active)),
     'packages', coalesce((select jsonb_agg(jsonb_build_object(
         'id', k.id, 'name', k.name, 'description', k.description, 'price', k.price, 'period', k.period,
-        'inc_text', k.inc_text, 'inc_video', k.inc_video, 'inc_slides', k.inc_slides) order by k.sort, k.created_at)
+        'inc_text', k.inc_text, 'inc_video', k.inc_video, 'inc_slides', k.inc_slides, 'inc_audio', k.inc_audio) order by k.sort, k.created_at)
       from public.hissa_packages k where k.page_id = pg.id and k.is_active), '[]'::jsonb),
     'lessons', coalesce((select jsonb_agg(jsonb_build_object(
         'id', l.id, 'section', l.section, 'kind', l.kind, 'title', l.title, 'summary', l.summary,
-        'is_free', l.is_free, 'pages', jsonb_array_length(l.slides),
+        'is_free', l.is_free, 'pages', jsonb_array_length(l.slides), 'clips', jsonb_array_length(l.audios),
         'ready', case l.kind when 'video' then l.video_path <> '' when 'slides' then jsonb_array_length(l.slides) > 0
+                             when 'audio' then jsonb_array_length(l.audios) > 0
                              else l.body <> '' end) order by l.sort, l.created_at)
       from public.hissa_lessons l where l.page_id = pg.id and l.is_active), '[]'::jsonb));
 end $$;
@@ -1181,7 +1192,7 @@ begin
                                   'totp_on', coalesce((select totp_on from public.hissa_student_secrets where student_id = st.id), false)),
     'access', public._hissa_access(st.id),
     'subs', coalesce((select jsonb_agg(jsonb_build_object('id', s.id, 'package_id', s.package_id, 'package_name', s.package_name,
-               'inc_text', s.inc_text, 'inc_video', s.inc_video, 'inc_slides', s.inc_slides,
+               'inc_text', s.inc_text, 'inc_video', s.inc_video, 'inc_slides', s.inc_slides, 'inc_audio', s.inc_audio,
                'expires_at', s.expires_at) order by s.expires_at desc)
              from public.hissa_subs s where s.student_id = st.id and s.status = 'active' and s.expires_at > now()), '[]'::jsonb),
     'payments', coalesce((select jsonb_agg(x order by (x->>'created_at') desc) from (
@@ -1247,7 +1258,7 @@ returns boolean language sql stable security definer set search_path = public as
   select l.is_active and (l.is_free or exists (
     select 1 from public.hissa_subs s
      where s.student_id = p_student and s.status = 'active' and s.expires_at > now()
-       and case l.kind when 'text' then s.inc_text when 'video' then s.inc_video else s.inc_slides end));
+       and case l.kind when 'text' then s.inc_text when 'video' then s.inc_video when 'audio' then s.inc_audio else s.inc_slides end));
 $$;
 revoke all on function public._hissa_can(uuid, public.hissa_lessons) from public, anon, authenticated;
 
@@ -1266,7 +1277,7 @@ begin
   if not public._hissa_can(st.id, l) then return jsonb_build_object('ok', false, 'reason', 'locked', 'kind', l.kind); end if;
   return jsonb_build_object('ok', true, 'id', l.id, 'kind', l.kind, 'title', l.title, 'section', l.section,
     'body', case when l.kind = 'text' then l.body else '' end,
-    'pages', jsonb_array_length(l.slides), 'has_video', l.video_path <> '');
+    'pages', jsonb_array_length(l.slides), 'clips', jsonb_array_length(l.audios), 'has_video', l.video_path <> '');
 end $$;
 
 -- ============================================================
@@ -1283,7 +1294,7 @@ begin
   if not found then return jsonb_build_object('ok', false, 'reason', 'not_found'); end if;
   if not public._hissa_can(st.id, l) then return jsonb_build_object('ok', false, 'reason', 'locked'); end if;
   return jsonb_build_object('ok', true, 'student_id', st.id, 'page_id', st.page_id, 'kind', l.kind,
-    'video_path', l.video_path, 'video_mime', l.video_mime, 'slides', l.slides);
+    'video_path', l.video_path, 'video_mime', l.video_mime, 'slides', l.slides, 'audios', l.audios);
 end $$;
 revoke all on function public.hissa_media(text, uuid) from public, anon, authenticated;
 grant execute on function public.hissa_media(text, uuid) to service_role;
@@ -1296,7 +1307,7 @@ begin
   select * into l from public.hissa_lessons where id = p_lesson;
   if not found or not public.hissa_owned(l.page_id) then return jsonb_build_object('ok', false, 'reason', 'not_allowed'); end if;
   return jsonb_build_object('ok', true, 'page_id', l.page_id, 'kind', l.kind,
-    'video_path', l.video_path, 'video_mime', l.video_mime, 'slides', l.slides);
+    'video_path', l.video_path, 'video_mime', l.video_mime, 'slides', l.slides, 'audios', l.audios);
 end $$;
 
 create or replace function public.hissa_device_get(p_token text)

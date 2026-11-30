@@ -65,7 +65,8 @@ svg.i{width:17px;height:17px;flex:none;stroke:currentColor;fill:none;stroke-widt
 .tbw{overflow:auto}
 .les{display:flex;align-items:center;gap:10px;padding:10px;border:1px solid var(--line);border-radius:12px;margin-bottom:7px;background:#fff}
 .les .k{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;flex:none;background:var(--ps);color:var(--pd)}
-.les .k.video{background:#fee2e2;color:#b91c1c}.les .k.slides{background:#fef3c7;color:#b45309}
+.les .k.video{background:#fee2e2;color:#b91c1c}.les .k.audio{background:#ede9fe;color:#6d28d9}
+.au-list{display:flex;flex-direction:column;gap:6px;margin:6px 0}.au-row{display:flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:6px 8px}.au-row input{flex:1;min-width:0}.au-row .n{font-weight:700;color:#6d28d9;min-width:20px}.au-row .btn{padding:4px 8px}.les .k.slides{background:#fef3c7;color:#b45309}
 .les .t{flex:1;min-width:0}.les .t b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sec-h{font-weight:800;color:var(--ink2);margin:14px 0 6px;font-size:13px}
 .mod{position:fixed;inset:0;z-index:60;background:rgba(15,23,42,.55);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:24px 12px}
@@ -1444,10 +1445,11 @@ function money(v){ return PG&&PG.currency==='LBP'? Number(v||0).toLocaleString('
 function say(id,txt,ok){ var m=$('#'+id); if(m){ m.className='msg '+(ok?'s':'e'); m.textContent=txt||''; } }
 function uuid(){ return crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,function(c){var r=Math.random()*16|0;return (c==='x'?r:(r&3|8)).toString(16);}); }
 function rnd(){ return Math.random().toString(36).slice(2,8); }
-var PERIOD={week:'أسبوع',month:'شهر',quarter:'3 أشهر',year:'سنة'}, KIND={text:'نص',video:'فيديو',slides:'عرض (باوربوينت)'};
+var PERIOD={week:'أسبوع',month:'شهر',quarter:'3 أشهر',year:'سنة'}, KIND={text:'نص',video:'فيديو',slides:'عرض (باوربوينت)',audio:'صوتيات'};
 var ICON={text:'<svg class="i" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8"/></svg>',
   video:'<svg class="i" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4"/></svg>',
-  slides:'<svg class="i" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>'};
+  slides:'<svg class="i" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>',
+  audio:'<svg class="i" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>'};
 
 var QUOTA=null, PG=null, LIC={ok:false}, KEY=null, PINFO=null, DASH=null, LES=[], PKGS=[], STU=[], SUBS=[], PAYS=[], TFA=[], DOM=null, TAB='dash';
 function pubUrl(){ return DOM&&DOM.status==='active'?'https://'+DOM.domain+'/':(ON_DOMAIN?'https://libanapps.com':location.origin)+'/h/'+PG.slug; }
@@ -1492,7 +1494,7 @@ function paintShell(){
 
 /* ---------------- التحميل ---------------- */
 async function loadDash(){ DASH=chk(await sb.rpc('hissa_dashboard',{p_page:PG.id})); }
-async function loadLessons(){ LES=chk(await sb.from('hissa_lessons').select('id,section,kind,title,summary,body,is_free,is_active,sort,video_path,video_mime,video_size,slides,created_at').eq('page_id',PG.id).order('sort').order('created_at'))||[]; }
+async function loadLessons(){ LES=chk(await sb.from('hissa_lessons').select('id,section,kind,title,summary,body,is_free,is_active,sort,video_path,video_mime,video_size,slides,audios,created_at').eq('page_id',PG.id).order('sort').order('created_at'))||[]; }
 async function loadPkgs(){ PKGS=chk(await sb.from('hissa_packages').select('*').eq('page_id',PG.id).order('sort').order('created_at'))||[]; }
 async function loadStudents(){
   STU=chk(await sb.from('hissa_students').select('*').eq('page_id',PG.id).order('created_at',{ascending:false}).limit(5000))||[];
@@ -1565,15 +1567,15 @@ document.addEventListener('click',function(e){ var b=e.target.closest('[data-go]
 
 /* ---------------- الدروس ---------------- */
 function paintLessons(){
-  var h='<div class="ttl"><h2>الدروس</h2><div class="sp"></div><button class="btn sm" type="button" data-newl="text">+ نص</button><button class="btn sm" type="button" data-newl="video">+ فيديو</button><button class="btn sm" type="button" data-newl="slides">+ عرض</button></div>';
+  var h='<div class="ttl"><h2>الدروس</h2><div class="sp"></div><button class="btn sm" type="button" data-newl="text">+ نص</button><button class="btn sm" type="button" data-newl="video">+ فيديو</button><button class="btn sm" type="button" data-newl="slides">+ عرض</button><button class="btn sm" type="button" data-newl="audio">+ صوتيات</button></div>';
   if(!LES.length) h+='<div class="card muted">ما في دروس بعد. ابدأ بإضافة درس نصي، فيديو شرح، أو عرض باوربوينت (احفظه PDF).</div>';
   else{
     var sec=null; h+='<div class="card">';
     LES.forEach(function(l,i){
       if(l.section!==sec){ sec=l.section; h+='<div class="sec-h">'+esc(sec||'بدون قسم')+'</div>'; }
-      var ready=l.kind==='video'?!!l.video_path:l.kind==='slides'?(l.slides||[]).length>0:!!l.body;
+      var ready=l.kind==='video'?!!l.video_path:l.kind==='slides'?(l.slides||[]).length>0:l.kind==='audio'?(l.audios||[]).length>0:!!l.body;
       h+='<div class="les"><span class="k '+l.kind+'">'+ICON[l.kind]+'</span><div class="t"><b>'+esc(l.title||'(بدون عنوان)')+'</b><span class="muted small">'+esc(KIND[l.kind])+
-        (l.kind==='slides'?' · '+(l.slides||[]).length+' صفحة':'')+(l.kind==='video'&&l.video_size?' · '+(l.video_size/1048576).toFixed(0)+'MB':'')+'</span></div>'+
+        (l.kind==='slides'?' · '+(l.slides||[]).length+' صفحة':'')+((l.audios||[]).length?' · '+l.audios.length+' مقطع صوتي':'')+(l.kind==='video'&&l.video_size?' · '+(l.video_size/1048576).toFixed(0)+'MB':'')+'</span></div>'+
         (l.is_free?'<span class="tag ok">مجاني</span>':'')+(l.is_active?'':'<span class="tag grey">مخفي</span>')+(ready?'':'<span class="tag warn">ناقص</span>')+
         '<button class="ic" type="button" title="فوق" data-mv="'+i+'" data-d="-1">▲</button><button class="ic" type="button" title="تحت" data-mv="'+i+'" data-d="1">▼</button>'+
         (ready?'<button class="ic" type="button" title="معاينة" data-pv="'+l.id+'">👁</button>':'')+
@@ -1598,8 +1600,8 @@ $('[data-p=lessons]').addEventListener('click',async function(e){
 });
 function sections(){ var s={}; LES.forEach(function(l){ if(l.section) s[l.section]=1; }); return Object.keys(s); }
 function lessonEditor(l,kind){
-  var isNew=!l; l=l||{id:uuid(),kind:kind,title:'',section:'',summary:'',body:'',is_free:false,is_active:true,video_path:'',slides:[],sort:LES.length+1};
-  var ED={l:l,video:null,slides:null,oldFiles:[]};
+  var isNew=!l; l=l||{id:uuid(),kind:kind,title:'',section:'',summary:'',body:'',is_free:false,is_active:true,video_path:'',slides:[],audios:[],sort:LES.length+1};
+  var ED={l:l,video:null,slides:null,oldFiles:[],au:(l.audios||[]).map(function(a){ return {p:a.p,t:a.t||'',m:a.m||'',s:a.s||0}; })};
   var h=modHead((isNew?'درس جديد — ':'تعديل — ')+KIND[l.kind])+
     '<div class="g2"><div class="f"><label>العنوان</label><input id="lTitle" maxlength="150" value="'+esc(l.title)+'"></div>'+
     '<div class="f"><label>القسم / الوحدة (اختياري)</label><input id="lSec" maxlength="80" list="secList" value="'+esc(l.section)+'"><datalist id="secList">'+sections().map(function(s){return '<option value="'+esc(s)+'">';}).join('')+'</datalist></div></div>'+
@@ -1607,10 +1609,27 @@ function lessonEditor(l,kind){
   if(l.kind==='text') h+='<div class="f"><label>نص الدرس — # عنوان، ## عنوان فرعي، - نقطة، **عريض**</label><textarea id="lBody" style="min-height:260px">'+esc(l.body)+'</textarea></div>';
   if(l.kind==='video') h+='<div class="f"><label>ملف الفيديو (MP4 مفضّل)</label><label class="drop" for="lFile">'+(l.video_path?'✓ في فيديو مرفوع — اختر ملف جديد لتبديله':'اضغط لاختيار الفيديو')+'</label><input type="file" id="lFile" accept="video/mp4,video/webm,video/quicktime,video/*" class="hidden"><div id="lFileInfo" class="small muted"></div><div class="prog hidden" id="lProg"><i></i></div></div>';
   if(l.kind==='slides') h+='<div class="f"><label>العرض: احفظ الباوربوينت PDF (File › Save As › PDF) وارفعه هون، أو ارفع صور الشرائح</label><label class="drop" for="lFile">'+((l.slides||[]).length?'✓ '+l.slides.length+' صفحة مرفوعة — اختر ملف جديد لتبديلها':'اضغط لاختيار PDF أو صور')+'</label><input type="file" id="lFile" accept="application/pdf,image/*" multiple class="hidden"><div id="lFileInfo" class="small muted"></div><div class="prog hidden" id="lProg"><i></i></div></div>';
+  if(l.kind==='audio'||l.kind==='video') h+='<div class="f"><label>'+(l.kind==='audio'?'المقاطع الصوتية — سلسلة بالترتيب (MP3، M4A…)':'مقاطع صوتية مع الفيديو (اختياري)')+'</label><div class="au-list" id="auList"></div><label class="drop" for="auFile">+ أضف مقاطع صوتية (فيك تختار أكتر من ملف)</label><input type="file" id="auFile" accept="audio/*,.mp3,.m4a,.aac,.ogg,.wav,.opus" multiple class="hidden"></div>';
   if(l.kind!=='text'&&QUOTA) h+='<p class="muted small" style="margin:-4px 0 8px">المساحة: '+gb(QUOTA.used)+' من '+gb(QUOTA.limit)+'</p>';
   h+='<div class="row" style="margin:6px 0 12px"><label class="ck"><input type="checkbox" id="lFree"'+(l.is_free?' checked':'')+'> درس مجاني (لأي تلميذ مسجّل)</label><label class="ck"><input type="checkbox" id="lAct"'+(l.is_active?' checked':'')+'> ظاهر للتلاميذ</label></div>'+
     '<div class="row"><button class="btn" type="button" id="lSave">حفظ</button>'+(isNew?'':'<div class="sp"></div><button class="btn r sm" type="button" id="lDel">حذف الدرس</button>')+'</div><div class="msg" id="lMsg"></div>';
   openMod(h,true);
+  function paintAu(){
+    var box=$('#auList'); if(!box) return;
+    box.innerHTML=ED.au.length?ED.au.map(function(a,i){ return '<div class="au-row"><span class="n">'+(i+1)+'</span><input data-aut="'+i+'" maxlength="120" placeholder="عنوان المقطع" value="'+esc(a.t)+'">'+
+      '<span class="muted small" style="white-space:nowrap">'+(a.file?'جديد · ':'')+((a.s||0)/1048576).toFixed(1)+'MB</span>'+
+      '<button class="btn o sm" type="button" data-auu="'+i+'"'+(i?'':' disabled')+'>↑</button><button class="btn o sm" type="button" data-aud="'+i+'"'+(i<ED.au.length-1?'':' disabled')+'>↓</button><button class="btn r sm" type="button" data-aux="'+i+'">✕</button></div>'; }).join('')
+      :'<p class="muted small" style="margin:0">'+(l.kind==='audio'?'ما في مقاطع — أضف مقطع واحد عالأقل':'ما في مقاطع صوتية')+'</p>';
+    box.querySelectorAll('[data-aut]').forEach(function(x){ x.oninput=function(){ ED.au[+x.dataset.aut].t=x.value; }; });
+    box.querySelectorAll('[data-auu]').forEach(function(x){ x.onclick=function(){ var i=+x.dataset.auu; var t=ED.au[i]; ED.au[i]=ED.au[i-1]; ED.au[i-1]=t; paintAu(); }; });
+    box.querySelectorAll('[data-aud]').forEach(function(x){ x.onclick=function(){ var i=+x.dataset.aud; var t=ED.au[i]; ED.au[i]=ED.au[i+1]; ED.au[i+1]=t; paintAu(); }; });
+    box.querySelectorAll('[data-aux]').forEach(function(x){ x.onclick=function(){ var a=ED.au.splice(+x.dataset.aux,1)[0]; if(a&&a.p) ED.oldFiles.push(a.p); paintAu(); }; });
+  }
+  paintAu();
+  var af=$('#auFile'); if(af) af.onchange=function(){
+    Array.prototype.slice.call(af.files||[]).forEach(function(fl){ if(ED.au.length<100) ED.au.push({file:fl,t:fl.name.replace(/\.[a-z0-9]{2,5}$/i,'').slice(0,120),m:fl.type||'audio/mpeg',s:fl.size}); });
+    af.value=''; paintAu();
+  };
   var f=$('#lFile');
   if(f) f.onchange=function(){
     var files=Array.prototype.slice.call(f.files||[]); if(!files.length) return;
@@ -1635,6 +1654,21 @@ function lessonEditor(l,kind){
         var paths=await uploadSlides(l.id,ED.slides);
         ED.oldFiles=ED.oldFiles.concat(l.slides||[]); row.slides=paths;
       }
+      if(l.kind==='audio' && !ED.au.length) throw new Error('أضف مقطع صوتي واحد عالأقل');
+      if(l.kind==='audio'||l.kind==='video'){
+        var nNew=ED.au.filter(function(a){ return a.file; }).length, k=0, au=[];
+        for(var ai=0;ai<ED.au.length;ai++){
+          var a=ED.au[ai];
+          if(a.file){
+            k++; var aext=(a.file.name.match(/\.([a-z0-9]{2,5})$/i)||[0,'mp3'])[1].toLowerCase();
+            var apath='h-'+PG.id+'/'+l.id+'/a-'+rnd()+'.'+aext;
+            await uploadBig(apath,a.file,function(p){ prog(p,'رفع الصوت ('+k+'/'+nNew+')'); });
+            a.p=apath; delete a.file;
+          }
+          au.push({p:a.p,t:String(a.t||'').trim().slice(0,120),m:a.m||'audio/mpeg',s:a.s||0});
+        }
+        row.audios=au;
+      }
       if(l.kind==='video' && !row.video_path && !l.video_path) throw new Error('اختر ملف الفيديو');
       if(l.kind==='slides' && !row.slides && !(l.slides||[]).length) throw new Error('اختر ملف PDF أو صور الشرائح');
       var r=isNew?await sb.from('hissa_lessons').insert(row):await sb.from('hissa_lessons').update(row).eq('id',l.id);
@@ -1646,7 +1680,7 @@ function lessonEditor(l,kind){
   };
   var del=$('#lDel'); if(del) del.onclick=async function(){
     if(!confirm('حذف الدرس «'+l.title+'» مع ملفاته نهائياً؟')) return;
-    var files=[].concat(l.video_path?[l.video_path]:[],l.slides||[]);
+    var files=[].concat(l.video_path?[l.video_path]:[],l.slides||[],(l.audios||[]).map(function(a){ return a.p; }));
     var r=await sb.from('hissa_lessons').delete().eq('id',l.id); if(r.error) return say('lMsg',errText(r.error));
     await delFiles(files);
     await loadLessons(); await loadDash(); closeMod(); paintLessons();
@@ -1726,7 +1760,9 @@ async function preview(l){
   var s=await sb.auth.getSession(), tok=s.data.session&&s.data.session.access_token;
   var r=await fetch('/api/hissa/sign',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+tok},body:JSON.stringify({lesson:l.id,owner:true})}).then(function(x){ return x.json(); }).catch(function(){ return {}; });
   if(!r.ok){ $('#pvBox').innerHTML='<span style="color:#fca5a5">تعذّر التحميل: '+esc(r.error||'')+'</span>'; return; }
-  if(r.kind==='video'){ $('#pvBox').innerHTML='<video controls playsinline controlsList="nodownload" src="'+esc(r.video)+'"></video>'; return; }
+  var auH=(r.audios||[]).map(function(a,i){ return '<div style="margin:6px 0"><div class="small"><b>'+(i+1)+'.</b> '+esc(a.t||('مقطع '+(i+1)))+'</div><audio controls controlsList="nodownload" preload="none" style="width:100%" src="'+esc(a.u)+'"></audio></div>'; }).join('');
+  if(r.kind==='audio'){ $('#pvBox').outerHTML='<div style="max-height:65vh;overflow:auto">'+auH+'</div>'; return; }
+  if(r.kind==='video'){ $('#pvBox').innerHTML='<video controls playsinline controlsList="nodownload" src="'+esc(r.video)+'"></video>'; if(auH) $('#pvNav').outerHTML='<div style="width:100%">'+auH+'</div>'; return; }
   var i=0, urls=[];
   async function show(k){
     i=k; var u=r.slides[k]; $('#pvNav').innerHTML='<button class="btn o sm" type="button" id="pvP">السابق</button><span>'+(k+1)+' / '+r.slides.length+'</span><button class="btn o sm" type="button" id="pvN">التالي</button>';
@@ -1738,7 +1774,7 @@ async function preview(l){
 }
 
 /* ---------------- الباقات ---------------- */
-function incTxt(p){ var a=[]; if(p.inc_text) a.push('نصوص'); if(p.inc_video) a.push('فيديو'); if(p.inc_slides) a.push('عروض'); return a.join(' · '); }
+function incTxt(p){ var a=[]; if(p.inc_text) a.push('نصوص'); if(p.inc_video) a.push('فيديو'); if(p.inc_slides) a.push('عروض'); if(p.inc_audio) a.push('صوتيات'); return a.join(' · '); }
 function paintPkgs(){
   var h='<div class="ttl"><h2>الباقات والأسعار</h2><div class="sp"></div><button class="btn sm" type="button" id="pkNew">+ باقة</button></div>'+
     '<p class="muted small" style="margin-top:-6px">إنت بتحدد سعر ومدة كل باقة وشو بتشمل. التلميذ بيدفع على Whish وبيتفعّل اشتراكه لحالو.</p>';
@@ -1754,21 +1790,21 @@ function paintPkgs(){
 }
 $('[data-p=packages]').addEventListener('click',function(e){ var b=e.target.closest('[data-pk]'); if(b) pkgEditor(PKGS.filter(function(p){ return p.id===b.dataset.pk; })[0]); });
 function pkgEditor(p){
-  var isNew=!p; p=p||{name:'',description:'',price:0,period:'month',inc_text:true,inc_video:true,inc_slides:true,is_active:true,sort:PKGS.length+1};
+  var isNew=!p; p=p||{name:'',description:'',price:0,period:'month',inc_text:true,inc_video:true,inc_slides:true,inc_audio:true,is_active:true,sort:PKGS.length+1};
   openMod(modHead(isNew?'باقة جديدة':'تعديل الباقة')+
     '<div class="f"><label>اسم الباقة</label><input id="pName" maxlength="80" value="'+esc(p.name)+'" placeholder="مثلاً: الباقة الشهرية الكاملة"></div>'+
     '<div class="f"><label>وصف (اختياري)</label><textarea id="pDesc" maxlength="500" style="min-height:60px">'+esc(p.description)+'</textarea></div>'+
     '<div class="g3"><div class="f"><label>السعر ('+(PG.currency==='LBP'?'ل.ل':'$')+')</label><input id="pPrice" type="number" min="0" step="0.01" value="'+esc(p.price)+'" dir="ltr"></div>'+
     '<div class="f"><label>المدة</label><select id="pPer">'+Object.keys(PERIOD).map(function(k){ return '<option value="'+k+'"'+(p.period===k?' selected':'')+'>'+PERIOD[k]+'</option>'; }).join('')+'</select></div>'+
     '<div class="f"><label>الترتيب</label><input id="pSort" type="number" value="'+esc(p.sort)+'" dir="ltr"></div></div>'+
-    '<label>بتشمل</label><div class="row" style="margin-bottom:10px"><label class="ck"><input type="checkbox" id="pT"'+(p.inc_text?' checked':'')+'> نصوص</label><label class="ck"><input type="checkbox" id="pV"'+(p.inc_video?' checked':'')+'> فيديوهات</label><label class="ck"><input type="checkbox" id="pS"'+(p.inc_slides?' checked':'')+'> عروض باوربوينت</label></div>'+
+    '<label>بتشمل</label><div class="row" style="margin-bottom:10px"><label class="ck"><input type="checkbox" id="pT"'+(p.inc_text?' checked':'')+'> نصوص</label><label class="ck"><input type="checkbox" id="pV"'+(p.inc_video?' checked':'')+'> فيديوهات</label><label class="ck"><input type="checkbox" id="pS"'+(p.inc_slides?' checked':'')+'> عروض باوربوينت</label><label class="ck"><input type="checkbox" id="pA"'+(p.inc_audio?' checked':'')+'> صوتيات</label></div>'+
     '<label class="ck"><input type="checkbox" id="pAct"'+(p.is_active?' checked':'')+'> ظاهرة للتلاميذ</label>'+
     '<div class="row" style="margin-top:14px"><button class="btn" type="button" id="pSave">حفظ</button>'+(isNew?'':'<div class="sp"></div><button class="btn r sm" type="button" id="pDel">حذف</button>')+'</div><div class="msg" id="pMsg"></div>');
   $('#pSave').onclick=async function(){
     var row={page_id:PG.id,name:$('#pName').value.trim(),description:$('#pDesc').value.trim(),price:Number($('#pPrice').value)||0,period:$('#pPer').value,
-      inc_text:$('#pT').checked,inc_video:$('#pV').checked,inc_slides:$('#pS').checked,is_active:$('#pAct').checked,sort:Number($('#pSort').value)||0};
+      inc_text:$('#pT').checked,inc_video:$('#pV').checked,inc_slides:$('#pS').checked,inc_audio:$('#pA').checked,is_active:$('#pAct').checked,sort:Number($('#pSort').value)||0};
     if(!row.name) return say('pMsg','اكتب اسم الباقة');
-    if(!row.inc_text&&!row.inc_video&&!row.inc_slides) return say('pMsg','اختر نوع محتوى واحد عالأقل');
+    if(!row.inc_text&&!row.inc_video&&!row.inc_slides&&!row.inc_audio) return say('pMsg','اختر نوع محتوى واحد عالأقل');
     var r=isNew?await sb.from('hissa_packages').insert(row):await sb.from('hissa_packages').update(row).eq('id',p.id);
     if(r.error) return say('pMsg',errText(r.error));
     await loadPkgs(); closeMod(); paintPkgs();
@@ -1836,7 +1872,7 @@ async function studentModal(id){
     '<div class="card" style="box-shadow:none;border:1px solid var(--line);margin-top:12px"><h3>الاشتراكات</h3>'+
     (all.length?'<div class="tbw"><table class="tb"><tr><th>الباقة</th><th>ينتهي</th><th>الحالة</th><th></th></tr>'+all.map(function(x){
       var live=x.status==='active'&&new Date(x.expires_at).getTime()>now;
-      return '<tr><td>'+esc(x.package_name)+' <span class="muted small">('+(x.inc_text?'ن':'')+(x.inc_video?' ف':'')+(x.inc_slides?' ع':'')+')</span></td><td><input type="date" data-exp="'+x.id+'" value="'+String(x.expires_at).slice(0,10)+'" style="max-width:160px" dir="ltr"></td>'+
+      return '<tr><td>'+esc(x.package_name)+' <span class="muted small">('+(x.inc_text?'ن':'')+(x.inc_video?' ف':'')+(x.inc_slides?' ع':'')+(x.inc_audio?' ص':'')+')</span></td><td><input type="date" data-exp="'+x.id+'" value="'+String(x.expires_at).slice(0,10)+'" style="max-width:160px" dir="ltr"></td>'+
         '<td>'+(live?'<span class="tag ok">فعّال</span>':x.status==='cancelled'?'<span class="tag bad">ملغى</span>':'<span class="tag grey">منتهي</span>')+'</td>'+
         '<td class="row"><button class="btn g sm" type="button" data-subsave="'+x.id+'">حفظ التاريخ</button>'+(live?'<button class="btn r sm" type="button" data-subcan="'+x.id+'">إلغاء</button>':'')+'</td></tr>'; }).join('')+'</table></div>':'<p class="muted small">ما في اشتراكات.</p>')+
     '<div class="row" style="margin-top:10px"><select id="sdPkg" style="max-width:260px">'+PKGS.map(function(p){ return '<option value="'+p.id+'">'+esc(p.name)+' — '+money(p.price)+' / '+PERIOD[p.period]+'</option>'; }).join('')+'</select>'+

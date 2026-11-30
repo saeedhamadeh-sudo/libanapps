@@ -5082,6 +5082,17 @@ async function hissaSignApi(request, env) {
     out.slides = [];
     for (const p of list) out.slides.push('/api/hissa/m/' + await hissaSign(env, { p, t: '', u: who, e: now + HISSA_SLIDE_TTL }));
   }
+  // سلسلة مقاطع صوتية (درس «صوتيات» أو مرفقة بدرس فيديو)
+  if (m.kind === 'audio' || m.kind === 'video') {
+    const al = Array.isArray(m.audios) ? m.audios : [];
+    out.audios = [];
+    for (const a of al) {
+      if (!a || !a.p) continue;
+      out.audios.push({ t: String(a.t || '').slice(0, 120),
+        u: '/api/hissa/m/' + await hissaSign(env, { p: String(a.p), t: String(a.m || '').slice(0, 60), u: who, e: now + HISSA_VIDEO_TTL }) });
+    }
+    if (m.kind === 'audio' && !out.audios.length) return json(200, { ok: false, error: 'no_file' });
+  }
   return json(200, out);
 }
 
