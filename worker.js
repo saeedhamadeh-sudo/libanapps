@@ -2067,11 +2067,13 @@ async function motorInvQueue(env, SH, limit) {
     const isM = d.kind === 'meter';
     const values = { generator: String(d.generator || ''), name: String(d.name || ''), month: m ? AR_MONTHS[Number(m[2]) - 1] + ' ' + m[1] : '—',
       prev: isM ? num(d.prev) : '—', cur: isM ? num(d.cur) : '—', amount: money(d.amount), balance: money(d.balance) };
+    const tpl = d.tpl || 'bill_notice';
+    if (tpl !== 'bill_notice') values.prev_balance = money(Math.round((Number(d.balance || 0) - Number(d.amount || 0)) * 100) / 100);   // القالب الجديد: الرصيد السابق
     let ok = false;
     try {
       const s = await fetch('https://api.whatchimp.com/v1/messages', { method: 'POST',
         headers: { Authorization: `Bearer ${d.key}`, 'Content-Type': 'application/json', 'Idempotency-Key': 'inv-' + d.inv_id },
-        body: JSON.stringify({ to: '+' + d.to, template: { name: 'bill_notice', language: 'ar', values } }) });
+        body: JSON.stringify({ to: '+' + d.to, template: { name: tpl, language: 'ar', values } }) });
       ok = s.ok;
     } catch (e) {}
     done.push({ site_id: d.site_id, inv_id: d.inv_id, qid: d.qid, ok });

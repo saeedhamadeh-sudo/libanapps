@@ -3545,7 +3545,7 @@ var WC_TPL_CACHE=null;
 async function msgPeek(r){
   var txt='';
   if(wcOn()){
-    var a=wcBillArgs({c:r.customer,inv:r.inv}); a[1].balance=wcMoney(r.due&&r.due.balance!=null?r.due.balance:r.customer.balance);
+    var a=wcBillArgs({c:r.customer,inv:r.inv,bal:r.due&&r.due.balance!=null?r.due.balance:r.customer.balance});
     try{ if(!WC_TPL_CACHE) WC_TPL_CACHE=await wcApi({op:'templates'}); }catch(e){}
     var arr=WC_TPL_CACHE&&(WC_TPL_CACHE.data||WC_TPL_CACHE.templates||WC_TPL_CACHE.items||WC_TPL_CACHE)||[]; if(!Array.isArray(arr)) arr=[];
     var tp=arr.filter(function(x){ return x&&x.name===a[0]; })[0], body='';
@@ -3629,7 +3629,7 @@ VIEWS.bills=async function(main){
     var list=flt().filter(function(r){ return r.customer.mobile&&r.inv._ok&&!needOk(r); });
     if(!list.length) return toast(t(CONF?'bconf_none_send':'wa_none'),'e');
     waBatch($('#bbar',main),list,async function(r){
-      try{ if(wcOn()){ var a2=wcBillArgs({c:r.customer,inv:r.inv}); a2[1].balance=wcMoney(r.due&&r.due.balance!=null?r.due.balance:r.customer.balance); await wcSend(r.customer.mobile_cc,r.customer.mobile,a2[0],a2[1]); } else await waSendAuto(waNum(r.customer.mobile_cc,r.customer.mobile),waTag(dueText(r))); }catch(e){ return {name:r.customer.name,err:waErr(e)}; }
+      try{ if(wcOn()){ var a2=wcBillArgs({c:r.customer,inv:r.inv,bal:r.due&&r.due.balance!=null?r.due.balance:r.customer.balance}); await wcSend(r.customer.mobile_cc,r.customer.mobile,a2[0],a2[1]); } else await waSendAuto(waNum(r.customer.mobile_cc,r.customer.mobile),waTag(dueText(r))); }catch(e){ return {name:r.customer.name,err:waErr(e)}; }
       try{ await call('motor_wa_mark',{p_kind:'inv',p_id:r.id}); }catch(e){} drop(r); return true; }); });
   waPaint();
   $('#btb',main).addEventListener('click',async function(e){
@@ -3641,7 +3641,7 @@ VIEWS.bills=async function(main){
     if(vw){ msgPeek(rows[+vw.dataset.bv]); return; }
     if(sb2&&!sb2.disabled&&rows[+sb2.dataset.bs].inv&&!rows[+sb2.dataset.bs].inv._ok){ askMonthPrice(rows[+sb2.dataset.bs].inv.period,function(){ VIEWS.bills(main); }); return; }
     if(sb2&&!sb2.disabled){ var r=rows[+sb2.dataset.bs]; sb2.disabled=true; var okk;
-      if(wcOn()){ var a3=wcBillArgs({c:r.customer,inv:r.inv}); a3[1].balance=wcMoney(r.due&&r.due.balance!=null?r.due.balance:r.customer.balance);
+      if(wcOn()){ var a3=wcBillArgs({c:r.customer,inv:r.inv,bal:r.due&&r.due.balance!=null?r.due.balance:r.customer.balance});
         try{ await wcSend(r.customer.mobile_cc,r.customer.mobile,a3[0],a3[1]); toast('✅ '+t('wa_sent'),'s'); okk=true; }catch(e){ toast(waErr(e),'e'); okk=false; } }
       else okk=await openWa(r.customer.mobile_cc,r.customer.mobile,dueText(r));
       if(!okk){ sb2.disabled=false; return; }
@@ -4709,9 +4709,10 @@ function wcMoney(v){ var c=mainCur(); return fmtN(v,c==='LBP'?0:2)+' '+c; }
 // قيم template الفاتورة/الإيصال من نفس بيانات الطباعة
 function wcBillArgs(o){
   if(o.pay) return ['payment_receipt',{name:o.c.name,amount:wcMoney(o.pay.amount),date:ymd(o.pay.created_at),receipt:String(o.pay.no),balance:wcMoney(o.pay.balance_after),generator:SITE.name||''}];
-  var i=o.inv||{}, m=i.kind==='meter';
-  return ['bill_notice',{generator:SITE.name||'',name:o.c.name,month:i.period?monthName(i.period,true):'—',prev:m?fmtN(i.prev_value):'—',cur:m?fmtN(i.cur_value):'—',
-    amount:wcMoney(i.amount),balance:wcMoney(o.c.balance!=null?o.c.balance:i.balance_after)}];
+  var i=o.inv||{}, m=i.kind==='meter', bal=o.bal!=null?n2(o.bal):n2(o.c.balance!=null?o.c.balance:i.balance_after), tpl=(SITE&&SITE.wc_bill_tpl)||'bill_notice';
+  var v={generator:SITE.name||'',name:o.c.name,month:i.period?monthName(i.period,true):'—',prev:m?fmtN(i.prev_value):'—',cur:m?fmtN(i.cur_value):'—',amount:wcMoney(i.amount),balance:wcMoney(bal)};
+  if(tpl!=='bill_notice') v.prev_balance=wcMoney(Math.round((bal-n2(i.amount))*100)/100);   // القالب الجديد: الرصيد السابق + الرصيد الحالي
+  return [tpl,v];
 }
 var WC_TPLS=['bill_notice','payment_receipt','payment_reminder','work_order','service_status'];
 async function wcCard(box){
