@@ -1274,6 +1274,20 @@ html[data-theme="daftar"] .dt-store .sp:hover i{transform:scale(1.04) rotate(-1.
 .sub-key .kb{display:flex;gap:8px;flex-wrap:wrap}
 .sub-key .kb .btn{flex:1 1 auto}
 .sub-empty{background:var(--card);border:1px dashed var(--line);border-radius:18px;padding:28px;text-align:center;color:var(--muted)}
+
+/* الشريط المتحرك (نصّه من /super) */
+.acc-ticker{background:var(--navy);color:#fff;overflow:hidden;white-space:nowrap;position:relative;font-weight:600;font-size:14.5px;line-height:1}
+.acc-ticker::before,.acc-ticker::after{content:'';position:absolute;top:0;bottom:0;width:40px;z-index:1;pointer-events:none}
+.acc-ticker::before{left:0;background:linear-gradient(90deg,var(--navy),transparent)}
+.acc-ticker::after{right:0;background:linear-gradient(-90deg,var(--navy),transparent)}
+.tk-track{display:inline-flex;width:max-content;padding:11px 0;animation:tkRtl var(--tk-dur,24s) linear infinite}
+.acc-ticker[dir="ltr"] .tk-track{animation-name:tkLtr}
+.acc-ticker:hover .tk-track{animation-play-state:paused}
+.tk-track span{padding:0 28px;display:inline-flex;align-items:center;gap:28px}
+.tk-track span::after{content:'';width:6px;height:6px;border-radius:50%;background:#E8892B;flex:none}
+@keyframes tkRtl{from{transform:translateX(0)}to{transform:translateX(50%)}}
+@keyframes tkLtr{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@media (prefers-reduced-motion: reduce){.tk-track{animation:none;white-space:normal;display:block;padding:11px 18px;width:auto}.tk-track span+span{display:none}}
 </style>
 <script>window.SUBS_PLAN=window.SUBS_PLAN||{};</script>
 <script>
@@ -1864,11 +1878,6 @@ window.dbMsg=function(m){ var M={
 <nav>
   <div class="row">
     <a class="brand" id="brandBox" href="/">Liban<span>Apps</span></a>
-    <div class="links">
-      <a href="/menus">منيو المطاعم</a>
-      <a href="/industrial">محاسبة الصناعيين</a>
-      <a href="/trade-info">محاسبة التجارة</a>
-    </div>
       <div class="lang-btns" id="langBtns" role="group" aria-label="اللغة">
         <button type="button" data-lang="ar">AR</button>
         <button type="button" data-lang="en">EN</button>
@@ -1878,6 +1887,7 @@ window.dbMsg=function(m){ var M={
     <a class="btn btn-o sm" id="navJoin" href="/signup">حساب جديد</a>
   </div>
 </nav>
+<div class="acc-ticker hidden" id="accTicker" role="marquee" aria-live="off"><div class="tk-track" id="tkTrack"></div></div>
 
 <section style="padding:34px 0 10px">
   <div class="wrap">
@@ -2188,6 +2198,7 @@ var yy = document.getElementById('yy'); if(yy) yy.textContent=new Date().getFull
 if(sb) sb.rpc('public_settings').then(function(r){
   var s=r.data; if(!s) return;
   if(window.LASiteTheme) LASiteTheme(s.theme); /*HZ*/
+  window.__TK=s; renderTicker();
   if(s.logo_url){
     var bb=document.getElementById('brandBox');
     if(bb) bb.innerHTML='<img src="'+s.logo_url+'" alt="'+(s.brand_name||'LibanApps')+
@@ -2214,6 +2225,26 @@ if(sb) sb.rpc('public_settings').then(function(r){
   link('#fFb',s.facebook,'https://facebook.com/');
 });
 
+
+// ===== الشريط المتحرك: النص من /super، باللغة المختارة =====
+function renderTicker(){
+  var s=window.__TK, box=document.getElementById('accTicker'), tr=document.getElementById('tkTrack');
+  if(!box||!tr) return;
+  if(!s||!s.ticker_on||!String(s.ticker_ar||'').trim()){ box.classList.add('hidden'); return; }
+  var l='ar'; try{ l=(typeof siteLang==='function'&&siteLang())||localStorage.getItem('la_site_lang')||'ar'; if(typeof siteLang==='function'&&siteLang()==='ar') l=localStorage.getItem('la_site_lang')||'ar'; }catch(e){}
+  var t=(l==='en'&&s.ticker_en)||(l==='fr'&&s.ticker_fr)||s.ticker_ar;
+  var rtl=/[\u0600-\u06FF]/.test(t);
+  box.setAttribute('dir',rtl?'rtl':'ltr'); box.setAttribute('data-la-noi18n','');
+  var span='<span>'+esc(t)+'</span>';
+  // نكرّر النص حتى يغطّي الشاشة مرتين — حركة متصلة بلا فراغ
+  var reps=Math.max(2,Math.ceil((window.innerWidth*2)/Math.max(200,t.length*8)));
+  if(reps%2) reps++;
+  tr.innerHTML=new Array(reps+1).join(span);
+  box.classList.remove('hidden');
+  requestAnimationFrame(function(){ var w=tr.scrollWidth/2; tr.style.setProperty('--tk-dur',Math.max(12,Math.round(w/70))+'s'); });
+}
+document.addEventListener('click',function(e){ if(e.target.closest('#langBtns [data-lang]')) setTimeout(renderTicker,50); });
+window.addEventListener('resize',function(){ clearTimeout(window.__tkR); window.__tkR=setTimeout(renderTicker,250); });
 // زر الحساب حسب حالة الدخول
 function isPortalUser(u){ return !!u && (/@portal\.libanapps\.local$/i.test(u.email||'') || !!(u.user_metadata&&u.user_metadata.portal)); }
 if(sb) sb.auth.getSession().then(function(r){
@@ -3075,7 +3106,7 @@ function laWaForce(sb, opts){
     if(PANES.indexOf(name)<0) name='subs';
     Array.prototype.forEach.call(tabs.querySelectorAll('[data-pane]'),function(b){ b.setAttribute('aria-selected',b.dataset.pane===name?'true':'false'); });
     Array.prototype.forEach.call(document.querySelectorAll('.acc-pane'),function(p){ p.classList.toggle('hidden',p.dataset.pane!==name); });
-    try{ history.replaceState(null,'','#'+name); }catch(e){}
+    try{ history.replaceState(null,'', name==='subs' ? location.pathname+location.search : '#'+name); }catch(e){}
     if(focus!==false){ var app=document.getElementById('app'); if(app && window.scrollY>app.offsetTop) window.scrollTo({top:Math.max(0,app.offsetTop-80),behavior:'smooth'}); }
   }
   window.accShow=show;
