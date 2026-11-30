@@ -2104,6 +2104,9 @@ var D={
  ctd_val:['الرقم المعروض لليوم','Figure to show today','Montant affiché aujourd’hui'],
  ctd_hint:['هذا رقم للعرض فقط لهذا اليوم — لا يغيّر الإيصالات ولا الصناديق ولا كشوفات الحساب. يرجع تلقائياً للمجموع الفعلي من الغد.','Display only, for today — receipts, boxes and statements are not changed. Back to the actual total tomorrow.','Affichage seulement pour aujourd’hui — reçus et caisses inchangés. Retour au total réel demain.'],
  ctd_reset:['إرجاع للمجموع الفعلي','Back to actual','Revenir au réel'],
+ iss_btn:['إصدار جميع الفواتير','Issue all bills','Émettre toutes les factures'],
+ iss_q:['إصدار كل فواتير {m} الآن على سعر الشهر؟\nتُضاف على أرصدة الزبائن فوراً، ورسائل قيمة الفاتورة تُرسل تلقائياً ابتداءً من {d} الساعة 7:00 صباحاً.','Issue all {m} bills now at the month price?\nBalances update now; bill messages go out automatically from {d} at 7:00.','Émettre toutes les factures de {m} maintenant ?\nEnvoi automatique à partir du {d} à 7h00.'],
+ iss_done:['صدرت {n} فاتورة — الإرسال يبدأ {d} الساعة 7:00','{n} bills issued — sending starts {d} at 7:00','{n} factures émises — envoi le {d} à 7h00'],
  pl_cust:['عدد الزبائن','Customers','Clients'],
  pl_cust_hint:['المشتركون الفعّالون — اضغط لعرض اللائحة (الرقم الصغير يشمل الموقوفين)','Active customers — click to list (small number includes inactive)','Clients actifs — cliquez pour la liste'],
  pl_none:['بلا اشتراك','No plan','Sans abonnement'],
@@ -2906,6 +2909,12 @@ document.addEventListener('click',function(e){ var b=e.target.closest('[data-mob
   if(!c) c=CUST.filter(function(x){ return x.id===id; })[0]; if(!c) return;
   mobEdit(c,function(){ (MOB_ROWS||[]).forEach(function(r){ var x=r.customer||r; if(x&&x.id===id){ x.mobile=c.mobile; x.mobile_cc=c.mobile_cc; } }); if(MOB_PAINT) MOB_PAINT(); }); },true);
 var MOB_ROWS=null, MOB_PAINT=null;
+/* «إصدار جميع الفواتير» — المدير الأساسي، بعد ما يخلص أخذ العدادات */
+document.addEventListener('click',async function(e){ var b=e.target.closest('[data-issue]'); if(!b||b.disabled) return; e.preventDefault(); e.stopPropagation();
+  var per=b.dataset.issue;
+  if(!(await periodPriced(per))){ askMonthPrice(per); return; }
+  if(!(await confirmBox(t('iss_q',{m:monthName(per,true),d:rwD(billFromD(per))})))) return;
+  busy(b,true); try{ var r=await call('motor_issue_now',{p_period:per}); toast(t('iss_done',{n:fmtN(r.issued,0),d:rwD(r.send_from)}),'s'); loadCustomers(); go(TAB); }catch(err){ toast(errText(err),'e'); busy(b,false); } },true);
 function isAuthErr(e){ return /MOTOR:(auth|license|inactive)\b/.test(String(e&&e.message||e||'')); }
 var INFLIGHT=0;
 window.addEventListener('beforeunload',function(e){ if(INFLIGHT>0){ e.preventDefault(); e.returnValue=t('upload_wait'); return t('upload_wait'); } });
@@ -3323,7 +3332,7 @@ async function monthPriceCard(box){
   var has=(d.rows||[]).some(function(r){ return r.period===cur; });
   box.innerHTML='<h3>📅 '+esc(t('mp_title'))+'</h3><p class="muted" style="margin-top:0">'+esc(t('mp_hint'))+'</p>'+
     (!has?'<div class="lic" style="margin-bottom:10px">⚠️ '+esc(t('mp_need',{m:monthName(cur,true)}))+'</div>':'')+
-    Object.keys(pend).sort().map(function(pr){ return '<div class="lic" style="margin-bottom:10px">⏳ '+esc(t('mp_pend_n'))+' — '+esc(monthName(pr,true))+': <b class="num">'+esc(fmtN(pend[pr],0))+'</b> · '+esc(t('rd_pending',{m:monthName(pr,true),d:rwD(billFromD(pr))}))+'</div>'; }).join('')+
+    Object.keys(pend).sort().map(function(pr){ var per=pr; return '<div class="lic" style="margin-bottom:10px">⏳ '+esc(t('mp_pend_n'))+' — '+esc(monthName(pr,true))+': <b class="num">'+esc(fmtN(pend[pr],0))+'</b> · '+esc(t('rd_pending',{m:monthName(pr,true),d:rwD(billFromD(pr))}))+(ME&&ME.is_main?' <button class="btn ok sm" data-issue="'+esc(per)+'">🧾 '+esc(t('iss_btn'))+'</button>':'')+'</div>'; }).join('')+
     (adm?'<div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end"><div><label>'+esc(t('mp_month'))+'</label><input type="month" id="mpp" value="'+esc(cur)+'"></div>'+
       '<div><label>'+esc(t('kwh_price'))+' ('+esc(sym(mainCur()))+')</label><input id="mpx" inputmode="decimal" style="max-width:160px"></div><button class="btn" id="mps">💾 '+esc(t('mp_save'))+'</button></div>':'')+
     '<div class="tw" style="margin-top:12px"><table><thead><tr><th>'+esc(t('mp_month'))+'</th><th>'+esc(t('kwh_price'))+'</th><th>'+esc(t('mp_invoices'))+'</th><th>'+esc(t('mp_pending'))+'</th><th>'+esc(t('by'))+'</th><th>'+esc(t('date'))+'</th>'+(adm?'<th></th>':'')+'</tr></thead><tbody>'+
@@ -3492,7 +3501,7 @@ VIEWS.unpaid=async function(main){
 function pendingCard(PL){
   var by={}; PL.forEach(function(r){ (by[r.period]=by[r.period]||[]).push(r); });
   return Object.keys(by).sort().map(function(per){ var L=by[per];
-    return '<div class="card" style="margin-top:14px"><h3 style="margin-top:0">⏳ '+esc(t('pl_title'))+' — '+esc(monthName(per,true))+' <span class="chip warn num">'+esc(fmtN(L.length,0))+'</span></h3>'+
+    return '<div class="card" style="margin-top:14px"><h3 style="margin-top:0">⏳ '+esc(t('pl_title'))+' — '+esc(monthName(per,true))+' <span class="chip warn num">'+esc(fmtN(L.length,0))+'</span>'+(ME&&ME.is_main?' <button class="btn ok sm" data-issue="'+esc(per)+'">🧾 '+esc(t('iss_btn'))+'</button>':'')+'</h3>'+
       '<div class="lic" style="margin-bottom:10px">'+esc(t('rd_pending',{m:monthName(per,true),d:rwD(L[0].bill_from)}))+(L[0].priced?' ✓ '+esc(t('pl_priced')):'')+'</div>'+
       '<div class="tw"><table><thead><tr><th>'+esc(t('date'))+'</th><th>'+esc(t('name'))+'</th><th>'+esc(t('mobile'))+'</th><th>'+esc(t('prev_reading'))+'</th><th>'+esc(t('cur_reading'))+'</th><th>'+esc(t('consumption'))+'</th><th>'+esc(t('by'))+'</th><th></th></tr></thead><tbody>'+
       L.map(function(r){ var c=r.customer; return '<tr><td class="num">'+esc(dt(r.at))+'</td><td><b>'+esc(c.name)+'</b> <span class="muted">#'+esc(c.code)+(c.box?' · '+esc(c.box):'')+'</span></td>'+
