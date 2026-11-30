@@ -612,7 +612,7 @@ td .btn{margin:2px 0}
     <div class="panel" id="tkPanel">
       <h3>📢 الشريط المتحرك في صفحة حساب الزبون</h3>
       <p class="muted">جملة تمشي باستمرار أعلى صفحة «حسابي» لكل الزبائن — عرض، تنبيه، أو خبر جديد. الإنكليزي والفرنسي اختياريان (فارغ = يظهر النص العربي).</p>
-      <div class="sw"><input type="checkbox" id="tkOn"><label for="tkOn" style="margin:0">الشريط ظاهر</label></div>
+      <div id="tkState" class="msg" style="margin:0 0 6px;font-weight:700"></div><input type="checkbox" id="tkOn" class="hidden">
       <label>النص بالعربي</label><input type="text" id="tkAr" maxlength="300" placeholder="مثلاً: خصم ٢٠٪ على تجديد محاسبة التجارة حتى نهاية الشهر">
       <div class="g2">
         <div><label>English (اختياري)</label><input type="text" id="tkEn" maxlength="300" dir="ltr"></div>
@@ -622,7 +622,7 @@ td .btn{margin:2px 0}
       <div id="tkPrev" style="overflow:hidden;white-space:nowrap;background:#10283C;color:#fff;border-radius:10px;padding:9px 0;font-weight:600;font-size:14px">
         <span id="tkPrevTxt" style="display:inline-block;animation:tkMove 12s linear infinite">—</span></div>
       <style>@keyframes tkMove{from{transform:translateX(-110%)}to{transform:translateX(110%)}}#tkPrev{text-align:center}</style>
-      <div class="acts"><button class="btn" id="tkSave">حفظ الشريط</button></div>
+      <div class="acts"><button class="btn" id="tkSave">💾 حفظ وإظهار الشريط</button><button class="btn alt" id="tkHide">إخفاء الشريط</button></div>
       <div class="msg" id="tkMsg"></div>
     </div>
     <div class="panel">
@@ -1831,7 +1831,7 @@ async function loadSite(){
     $('#stTrial').value=s2.trial_days!=null?s2.trial_days:3;
     $('#stBrand').value=s2.brand_name||'LibanApps';
     $('#stTheme').value=s2.theme||'default';
-    $('#tkOn').checked=!!s2.ticker_on; $('#tkAr').value=s2.ticker_ar||''; $('#tkEn').value=s2.ticker_en||''; $('#tkFr').value=s2.ticker_fr||''; tkPrev();
+    $('#tkOn').checked=!!s2.ticker_on; $('#tkAr').value=s2.ticker_ar||''; $('#tkEn').value=s2.ticker_en||''; $('#tkFr').value=s2.ticker_fr||''; tkPrev(); tkStateShow();
     if(s2.logo_url){ $('#stLogoPrev').src=s2.logo_url;
       $('#stLogoPrev').classList.remove('hidden'); $('#stLogoDel').classList.remove('hidden'); }
     else { $('#stLogoPrev').classList.add('hidden'); $('#stLogoDel').classList.add('hidden'); }
@@ -1879,15 +1879,20 @@ $('#stLogoDel').addEventListener('click',async function(){
 
 function tkPrev(){ $('#tkPrevTxt').textContent=$('#tkAr').value.trim()||'—'; }
 $('#tkAr').addEventListener('input',tkPrev);
-$('#tkSave').addEventListener('click',async function(){
+function tkStateShow(){ var on=$('#tkOn').checked, e=$('#tkState');
+  e.className='msg '+(on?'s':'e'); e.textContent=on?'● الشريط ظاهر الآن للزبائن':'○ الشريط مخفي حاليًا'; }
+async function tkWrite(on,btn){
   var m=$('#tkMsg'), ar=$('#tkAr').value.trim();
-  if($('#tkOn').checked && !ar){ m.className='msg e'; m.textContent='اكتب النص بالعربي قبل إظهار الشريط'; return; }
-  this.disabled=true; m.className='msg'; m.textContent='جارٍ الحفظ…';
-  var r=await sb.from('platform_settings').update({ticker_on:$('#tkOn').checked, ticker_ar:ar, ticker_en:$('#tkEn').value.trim(), ticker_fr:$('#tkFr').value.trim(), updated_at:new Date().toISOString()}).eq('id',1);
-  this.disabled=false;
+  if(on && !ar){ m.className='msg e'; m.textContent='اكتب النص بالعربي أولًا'; return; }
+  btn.disabled=true; m.className='msg'; m.textContent='جارٍ الحفظ…';
+  var r=await sb.from('platform_settings').update({ticker_on:on, ticker_ar:ar, ticker_en:$('#tkEn').value.trim(), ticker_fr:$('#tkFr').value.trim(), updated_at:new Date().toISOString()}).eq('id',1);
+  btn.disabled=false;
   if(r.error){ m.className='msg e'; m.textContent='لم يُحفظ: '+r.error.message; return; }
-  m.className='msg s'; m.textContent=$('#tkOn').checked?'تم الحفظ ✓ — الشريط ظاهر للزبائن الآن':'تم الحفظ ✓ — الشريط مخفي';
-});
+  $('#tkOn').checked=on; tkStateShow();
+  m.className='msg s'; m.textContent=on?'تم الحفظ ✓ — الشريط ظاهر بصفحة «حسابي» (حدّث صفحة الزبون لتراه)':'تم ✓ — الشريط مخفي';
+}
+$('#tkSave').addEventListener('click',function(){ tkWrite(true,this); });
+$('#tkHide').addEventListener('click',function(){ tkWrite(false,this); });
 $('#stSave').addEventListener('click',async function(){
   var m=$('#stMsg'); m.className='msg'; m.textContent='جارٍ الحفظ…';
   this.disabled=true;
