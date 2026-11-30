@@ -1415,7 +1415,7 @@ var QRCode=R("index"),EC=R("QRErrorCorrectLevel");return function(text,level){va
 (function(){
 'use strict';
 // رابط تحميل تطبيق «Whish Auto» (APK) — نفس تطبيق لوحة SMM
-var WHISH_APK_URL='';
+var WHISH_APK_URL='https://www.mediafire.com/file/hpti69fhb31e164/Whish-Auto.apk/file';
 var CFG=window.LIBANAPPS, sb=window.supabase.createClient(CFG.SUPABASE_URL,CFG.SUPABASE_ANON_KEY);
 var PANEL=window.HISSA_PANEL||null;
 var ON_DOMAIN=!!(PANEL&&PANEL.domain);
@@ -1443,7 +1443,7 @@ var ICON={text:'<svg class="i" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 
   video:'<svg class="i" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4"/></svg>',
   slides:'<svg class="i" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>'};
 
-var PG=null, LIC={ok:false}, KEY=null, PINFO=null, DASH=null, LES=[], PKGS=[], STU=[], SUBS=[], PAYS=[], TFA=[], DOM=null, TAB='dash';
+var QUOTA=null, PG=null, LIC={ok:false}, KEY=null, PINFO=null, DASH=null, LES=[], PKGS=[], STU=[], SUBS=[], PAYS=[], TFA=[], DOM=null, TAB='dash';
 function pubUrl(){ return DOM&&DOM.status==='active'?'https://'+DOM.domain+'/':(ON_DOMAIN?'https://libanapps.com':location.origin)+'/h/'+PG.slug; }
 function imgUrl(u,w){ var m=String(u||'').match(/\/storage\/v1\/object\/public\/(.+)$/); return m?('/img/'+m[1]+(w?'?w='+w:'')):String(u||''); }
 
@@ -1495,6 +1495,44 @@ async function loadStudents(){
 async function loadPays(){ PAYS=chk(await sb.from('hissa_payments').select('*').eq('page_id',PG.id).order('created_at',{ascending:false}).limit(500))||[]; }
 function stuById(id){ return STU.filter(function(s){ return s.id===id; })[0]; }
 
+/* ---------------- المساحة ---------------- */
+function gb(b){ b=Number(b)||0; return b>=1073741824?(b/1073741824).toFixed(2)+' GB':(b/1048576).toFixed(b<10485760?1:0)+' MB'; }
+async function loadQuota(){ try{ QUOTA=chk(await sb.rpc('hissa_quota',{p_page:PG.id})); }catch(e){ QUOTA=null; } }
+function quotaBox(){
+  if(!QUOTA) return '';
+  var pct=Math.min(100,Math.round(QUOTA.used*100/Math.max(1,QUOTA.limit))), col=pct>=95?'var(--bad)':pct>=80?'var(--warn)':'var(--p)';
+  return '<div class="card"><div class="row"><h3 style="margin:0">مساحة التخزين</h3><div class="sp"></div><b>'+gb(QUOTA.used)+' من '+gb(QUOTA.limit)+'</b></div>'+
+    '<div class="prog" style="margin:10px 0"><i style="width:'+pct+'%;background:'+col+'"></i></div>'+
+    '<p class="muted small" style="margin:0">'+gb(QUOTA.free_mb*1048576)+' مجاناً'+(QUOTA.extra_gb?' + '+QUOTA.extra_gb+' GB إضافية':'')+
+    ' — بدك مساحة أكبر؟ كل 1 GB إضافي بـ '+Number(QUOTA.gb_price)+'$. تواصل مع LibanApps لزيادتها.</p></div>';
+}
+function quotaErr(j){ return 'ما في مساحة كافية: مستعمل '+gb(j.used)+' من '+gb(j.limit)+' والملف '+gb(j.need)+'. كل 1 GB إضافي بـ '+Number(j.gb_price||3)+'$ — تواصل مع LibanApps.'; }
+async function upApi(op,body,q,raw,type){
+  var h=await authHdr(); if(raw){ delete h['Content-Type']; h['Content-Type']=type||'application/octet-stream'; }
+  var r=await fetch('/api/hissa/upload/'+op+(q?'?'+q:''),{method:raw?'PUT':'POST',headers:h,body:raw?raw:JSON.stringify(Object.assign({page_id:PG.id},body||{}))});
+  var j=await r.json().catch(function(){ return {ok:false,error:'HTTP '+r.status}; });
+  if(!j.ok){ if(j.error==='quota') throw new Error(quotaErr(j)); throw new Error(j.detail||j.error||('HTTP '+r.status)); }
+  if(j.quota) QUOTA=j.quota;
+  return j;
+}
+async function uploadBig(key,file,onp){
+  var init=await upApi('init',{key:key,size:file.size,type:file.type||'application/octet-stream'});
+  if(init.mode==='tus'){ await tusUpload('hissa',key,file,onp); await upApi('complete',{key:key}); return; }
+  var PS=init.part_size, parts=[], n=0;
+  try{
+    for(var off=0;off<file.size;off+=PS){
+      n++; var tries=0, res=null;
+      while(!res){
+        try{ res=await upApi('part',null,'page='+PG.id+'&key='+encodeURIComponent(key)+'&upload='+encodeURIComponent(init.upload_id)+'&n='+n,file.slice(off,Math.min(file.size,off+PS))); }
+        catch(e){ if(++tries>4) throw e; await new Promise(function(r){ setTimeout(r,1500*tries); }); }
+      }
+      parts.push({part_number:res.part_number,etag:res.etag}); onp&&onp(Math.min(1,(off+PS)/file.size));
+    }
+    await upApi('complete',{key:key,upload_id:init.upload_id,parts:parts});
+  }catch(e){ upApi('abort',{key:key,upload_id:init.upload_id}).catch(function(){}); throw e; }
+}
+async function delFiles(keys){ keys=(keys||[]).filter(Boolean); if(keys.length) await upApi('delete',{keys:keys}).catch(function(){}); }
+
 /* ---------------- الرئيسية ---------------- */
 function paintDash(){
   var d=DASH||{}, l=d.lessons||{}, devs=d.devices||[];
@@ -1509,7 +1547,7 @@ function paintDash(){
       '<div class="stat"><small>الدروس (نص · فيديو · عرض)</small><b style="font-size:18px">'+(l.text||0)+' · '+(l.video||0)+' · '+(l.slides||0)+'</b></div>'+
     '</div>'+
     (d.unmatched?'<div class="banner warn">في '+d.unmatched+' دفعة Whish ما انعرف صاحبها (ما كتب رقمه بالملاحظة)<span class="sp"></span><button class="btn sm" type="button" data-go="payments">راجعها</button></div>':'')+
-    '<div class="card"><h3>رابط صفحتك للتلاميذ</h3><div class="row"><span class="copyable" data-copy="'+esc(pubUrl())+'">'+esc(pubUrl())+'</span><a class="btn g sm" target="_blank" rel="noopener" href="'+esc(pubUrl())+'">فتح</a><button class="btn o sm" type="button" id="qrBtn">رمز QR</button></div>'+
+    quotaBox()+'<div class="card"><h3>رابط صفحتك للتلاميذ</h3><div class="row"><span class="copyable" data-copy="'+esc(pubUrl())+'">'+esc(pubUrl())+'</span><a class="btn g sm" target="_blank" rel="noopener" href="'+esc(pubUrl())+'">فتح</a><button class="btn o sm" type="button" id="qrBtn">رمز QR</button></div>'+
       '<p class="muted small" style="margin:8px 0 0">التلاميذ بيقدروا يثبّتوها كتطبيق على أندرويد وآيفون من زر «ثبّت التطبيق» بالصفحة.</p></div>'+
     '<div class="card"><h3>الدفع التلقائي عبر Whish</h3>'+(devs.length?
       '<p style="margin:0">'+(online?'<span class="tag ok">شغّال</span> ':'<span class="tag warn">التلفون ما بعت إشارة من أكتر من 40 دقيقة</span> ')+devs.length+' تلفون مربوط.</p>':
@@ -1562,6 +1600,7 @@ function lessonEditor(l,kind){
   if(l.kind==='text') h+='<div class="f"><label>نص الدرس — # عنوان، ## عنوان فرعي، - نقطة، **عريض**</label><textarea id="lBody" style="min-height:260px">'+esc(l.body)+'</textarea></div>';
   if(l.kind==='video') h+='<div class="f"><label>ملف الفيديو (MP4 مفضّل)</label><label class="drop" for="lFile">'+(l.video_path?'✓ في فيديو مرفوع — اختر ملف جديد لتبديله':'اضغط لاختيار الفيديو')+'</label><input type="file" id="lFile" accept="video/mp4,video/webm,video/quicktime,video/*" class="hidden"><div id="lFileInfo" class="small muted"></div><div class="prog hidden" id="lProg"><i></i></div></div>';
   if(l.kind==='slides') h+='<div class="f"><label>العرض: احفظ الباوربوينت PDF (File › Save As › PDF) وارفعه هون، أو ارفع صور الشرائح</label><label class="drop" for="lFile">'+((l.slides||[]).length?'✓ '+l.slides.length+' صفحة مرفوعة — اختر ملف جديد لتبديلها':'اضغط لاختيار PDF أو صور')+'</label><input type="file" id="lFile" accept="application/pdf,image/*" multiple class="hidden"><div id="lFileInfo" class="small muted"></div><div class="prog hidden" id="lProg"><i></i></div></div>';
+  if(l.kind!=='text'&&QUOTA) h+='<p class="muted small" style="margin:-4px 0 8px">المساحة: '+gb(QUOTA.used)+' من '+gb(QUOTA.limit)+'</p>';
   h+='<div class="row" style="margin:6px 0 12px"><label class="ck"><input type="checkbox" id="lFree"'+(l.is_free?' checked':'')+'> درس مجاني (لأي تلميذ مسجّل)</label><label class="ck"><input type="checkbox" id="lAct"'+(l.is_active?' checked':'')+'> ظاهر للتلاميذ</label></div>'+
     '<div class="row"><button class="btn" type="button" id="lSave">حفظ</button>'+(isNew?'':'<div class="sp"></div><button class="btn r sm" type="button" id="lDel">حذف الدرس</button>')+'</div><div class="msg" id="lMsg"></div>';
   openMod(h,true);
@@ -1581,7 +1620,7 @@ function lessonEditor(l,kind){
       if(l.kind==='video' && ED.video){
         var ext=(ED.video.name.match(/\.([a-z0-9]{2,5})$/i)||[0,'mp4'])[1].toLowerCase();
         var path='h-'+PG.id+'/'+l.id+'/v-'+rnd()+'.'+ext;
-        await tusUpload('hissa',path,ED.video,function(p){ prog(p,'رفع الفيديو'); });
+        await uploadBig(path,ED.video,function(p){ prog(p,'رفع الفيديو'); });
         if(l.video_path) ED.oldFiles.push(l.video_path);
         row.video_path=path; row.video_mime=ED.video.type||'video/mp4'; row.video_size=ED.video.size;
       }
@@ -1593,16 +1632,16 @@ function lessonEditor(l,kind){
       if(l.kind==='slides' && !row.slides && !(l.slides||[]).length) throw new Error('اختر ملف PDF أو صور الشرائح');
       var r=isNew?await sb.from('hissa_lessons').insert(row):await sb.from('hissa_lessons').update(row).eq('id',l.id);
       if(r.error) throw r.error;
-      if(ED.oldFiles.length) await sb.storage.from('hissa').remove(ED.oldFiles).catch(function(){});
+      if(ED.oldFiles.length) await delFiles(ED.oldFiles);
       await loadLessons(); await loadDash(); closeMod(); paintLessons(); paintShell();
     }catch(e){ say('lMsg',errText(e)); $('#lProg').classList.add('hidden'); }
-    btn.disabled=false;
+    btn.disabled=false; if(TAB==='dash') paintDash();
   };
   var del=$('#lDel'); if(del) del.onclick=async function(){
     if(!confirm('حذف الدرس «'+l.title+'» مع ملفاته نهائياً؟')) return;
     var files=[].concat(l.video_path?[l.video_path]:[],l.slides||[]);
     var r=await sb.from('hissa_lessons').delete().eq('id',l.id); if(r.error) return say('lMsg',errText(r.error));
-    if(files.length) await sb.storage.from('hissa').remove(files).catch(function(){});
+    await delFiles(files);
     await loadLessons(); await loadDash(); closeMod(); paintLessons();
   };
 }
@@ -1667,8 +1706,8 @@ async function uploadSlides(lid,files){
     }
     brand(ctx,c.width,c.height);
     var blob=await canvasBlob(c), path='h-'+PG.id+'/'+lid+'/s'+String(j+1).padStart(3,'0')+'-'+rnd()+'.jpg';
-    var up=await sb.storage.from('hissa').upload(path,blob,{contentType:'image/jpeg',upsert:true});
-    if(up.error) throw up.error;
+    try{ await upApi('put',null,'page='+PG.id+'&key='+encodeURIComponent(path),blob,'image/jpeg'); }
+    catch(e){ await delFiles(pages); throw e; }
     pages.push(path); done++; prog(done/total,'رفع صفحات العرض ('+done+'/'+total+')');
   }
   return pages;
@@ -1876,7 +1915,7 @@ function qrSvg(text,s){
 function v(id){ return $('#'+id).value; }
 function paintSettings(){
   var P=PG, devs=(DASH&&DASH.devices)||[];
-  var h='<div class="ttl"><h2>الإعدادات</h2></div>'+
+  var h='<div class="ttl"><h2>الإعدادات</h2></div>'+quotaBox()+
   // الصفحة
   '<div class="card"><h3>صفحتك</h3>'+
     '<div class="g2"><div class="f"><label>الاسم الظاهر</label><input id="sTitleIn" maxlength="80" value="'+esc(P.title)+'"></div><div class="f"><label>المادة / الاختصاص</label><input id="sSub" maxlength="120" value="'+esc(P.subtitle)+'"></div></div>'+
@@ -2087,7 +2126,7 @@ async function boot(){
     try{ KEY=chk(await sb.rpc('hissa_license_key',{pid:PG.id})); }catch(e){ KEY=null; }
     PINFO=chk(await sb.rpc('hissa_panel_info',{p_page:PG.id}));
     try{ var dq=await sb.from('hissa_domains').select('*').eq('page_id',PG.id).maybeSingle(); DOM=dq.data||null; }catch(e){ DOM=null; }
-    await Promise.all([loadDash(),loadLessons(),loadPkgs(),loadStudents(),loadPays()]);
+    await Promise.all([loadDash(),loadLessons(),loadPkgs(),loadStudents(),loadPays(),loadQuota()]);
     if(PINFO&&PINFO.is_panel){ $('#accLink').classList.add('hidden'); $('#logoutBtn').classList.remove('hidden'); }
     $('#gate').classList.add('hidden'); $('#app').classList.remove('hidden');
     paintShell(); go('dash');

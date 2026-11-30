@@ -578,6 +578,17 @@ td .btn{margin:2px 0}
       <div class="acts"><button class="btn" id="lpSave">حفظ إعدادات وصلة</button></div>
       <div class="msg" id="lpMsg"></div>
     </div>
+    <div class="panel" id="hissaPanel">
+      <h3>🎓 حصّة (منصّة الدروس) — المساحة لكل أستاذ</h3>
+      <p class="muted">أسعار البرنامج (شهر · 6 أشهر · سنة) ومدة التجربة من جدول الباقات فوق. هون: المساحة المجانية لكل أستاذ وسعر الـGB الإضافي، والمساحة الإضافية لكل أستاذ بعد ما يدفع.</p>
+      <div class="g3">
+        <div><label>المساحة المجانية لكل أستاذ (MB)</label><input type="number" id="hsFree" step="256" min="0"></div>
+        <div><label>سعر كل 1 GB إضافي ($)</label><input type="number" id="hsPrice" step="0.5" min="0"></div>
+      </div>
+      <div class="acts"><button class="btn" id="hsSave">حفظ</button></div>
+      <div class="msg" id="hsMsg"></div>
+      <div style="overflow:auto;margin-top:12px"><table id="hsTbl"><tbody></tbody></table></div>
+    </div>
     <div class="panel" id="chatProdPanel">
       <h3>💬 LibanApps Chat (محادثات واتساب) — شراء مرة واحدة</h3>
       <p class="muted">السعر يُدفع مرة واحدة بلا تجديد. من لا يملك الشراء تظهر له رسالة «يجب الاشتراك أولاً» داخل التطبيق. لإعطاء زبون البرنامج يدوياً: تبويب «إصدار ترخيص جديد» واختر «LibanApps Chat» بمدة 36500 يوم.</p>
@@ -1571,7 +1582,7 @@ async function loadPlans(){
   }).join(''):'<p class="muted">لا توجد باقات</p>';
   loadClubProd();
   loadMotorProd(); loadChatProd();
-  loadLinkProd();
+  loadLinkProd(); loadHissa();
   paintPricing();
 }
 
@@ -1651,6 +1662,36 @@ $('#plClose').addEventListener('click',closePlModal);
 $('#prList').addEventListener('click',function(e){
   var b=e.target.closest('[data-pled]'); if(!b) return;
   plOpen(b.dataset.pled);
+});
+var HS_ROWS=[];
+function hsGb(b){ b=Number(b)||0; return b>=1073741824?(b/1073741824).toFixed(2)+' GB':(b/1048576).toFixed(0)+' MB'; }
+async function loadHissa(){
+  var r=await sb.rpc('admin_hissa_pages');
+  if(r.error && /admin_hissa_pages|function/i.test(r.error.message)){ $('#hissaPanel').querySelector('.muted').textContent='شغّل db/upgrade-hissa.sql على Supabase أولاً.'; return; }
+  var sr=await sb.rpc('admin_hissa_settings',{});
+  var S=(sr&&sr.data)||{free_mb:1024,gb_price:3};
+  $('#hsFree').value=S.free_mb; $('#hsPrice').value=S.gb_price;
+  HS_ROWS=r.data||[];
+  var b=$('#hsTbl').querySelector('tbody');
+  b.innerHTML='<tr><th>الأستاذ</th><th>الصفحة</th><th>التلاميذ / الدروس</th><th>المساحة</th><th>GB إضافية</th><th></th></tr>'+
+    (HS_ROWS.length?HS_ROWS.map(function(x){ var q=x.quota||{}, pct=Math.round((q.used||0)*100/Math.max(1,q.limit||1));
+      return '<tr><td>'+esc(x.client||'')+'<div class="muted">'+esc(x.phone||'')+'</div></td><td><a target="_blank" href="/h/'+encodeURIComponent(x.slug)+'/admin">'+esc(x.title||x.slug)+'</a></td>'+
+        '<td>'+x.students+' / '+x.lessons+'</td><td'+(pct>=90?' style="color:#b91c1c;font-weight:700"':'')+'>'+hsGb(q.used)+' من '+hsGb(q.limit)+' ('+pct+'%)</td>'+
+        '<td><input type="number" min="0" step="1" value="'+(x.extra_gb||0)+'" data-hsx="'+x.id+'" style="width:90px"></td>'+
+        '<td><button class="btn alt sm" data-hssave="'+x.id+'">حفظ</button></td></tr>'; }).join(''):'<tr><td class="muted">ما في أساتذة بعد.</td></tr>');
+}
+$('#hsSave').addEventListener('click',async function(){
+  var m=$('#hsMsg'); m.className='msg'; m.textContent='جارٍ الحفظ…';
+  var r=await sb.rpc('admin_hissa_settings',{p_free_mb:Number($('#hsFree').value),p_gb_price:Number($('#hsPrice').value)});
+  if(r.error){ m.className='msg e'; m.textContent='لم يُحفظ: '+r.error.message; return; }
+  m.className='msg s'; m.textContent='تم الحفظ'; loadHissa();
+});
+$('#hsTbl').addEventListener('click',async function(e){
+  var b=e.target.closest('[data-hssave]'); if(!b) return;
+  var id=b.dataset.hssave, v=Number($('[data-hsx="'+id+'"]').value)||0;
+  b.disabled=true; var r=await sb.rpc('admin_hissa_extra',{p_page:id,p_extra_gb:v}); b.disabled=false;
+  var m=$('#hsMsg'); if(r.error){ m.className='msg e'; m.textContent=r.error.message; return; }
+  m.className='msg s'; m.textContent='تم — الحد الجديد '+hsGb(r.data.limit); loadHissa();
 });
 async function loadLinkProd(){
   var pl=PLANS.filter(function(x){return x.product_code==='link'})[0];

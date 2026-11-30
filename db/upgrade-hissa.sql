@@ -1473,6 +1473,138 @@ do $$ declare f text; begin
 end $$;
 
 -- ============================================================
+--  9.6) المساحة لكل أستاذ: 1GB مجاناً + مساحة إضافية (3$ لكل 1GB) — بتنحدد من /super
+--       كل ملف مرفوع (فيديو / صفحة عرض) بينسجّل بـ hissa_files من الـWorker (الحجم الحقيقي)
+-- ============================================================
+create table if not exists public.hissa_settings (
+  id        integer primary key default 1 check (id = 1),
+  free_mb   integer not null default 1024,
+  gb_price  numeric(10,2) not null default 3,
+  updated_at timestamptz not null default now()
+);
+insert into public.hissa_settings (id) values (1) on conflict (id) do nothing;
+alter table public.hissa_settings enable row level security;
+revoke all on public.hissa_settings from anon, authenticated;
+
+alter table public.hissa_pages add column if not exists extra_gb integer not null default 0;
+
+-- الأستاذ ما بيقدر يغيّر مساحته — بس مدير المنصة
+create or replace function public.hissa_pages_lock_extra()
+returns trigger language plpgsql as $$
+begin
+  if not public.is_admin() then new.extra_gb := old.extra_gb; end if;
+  return new;
+end $$;
+drop trigger if exists hissa_pages_lock_extra on public.hissa_pages;
+create trigger hissa_pages_lock_extra before update on public.hissa_pages
+  for each row execute function public.hissa_pages_lock_extra();
+
+create table if not exists public.hissa_files (
+  path        text primary key,
+  page_id     uuid not null references public.hissa_pages(id) on delete cascade,
+  size        bigint not null default 0,
+  store       text not null default 'r2',          -- r2 | sb
+  created_at  timestamptz not null default now()
+);
+create index if not exists hissa_files_page_idx on public.hissa_files (page_id);
+alter table public.hissa_files enable row level security;
+revoke all on public.hissa_files from anon, authenticated;
+
+create or replace function public._hissa_quota(p_page uuid)
+returns jsonb language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'used',     coalesce((select sum(size) from public.hissa_files where page_id = p_page), 0),
+    'limit',    (st.free_mb::bigint * 1048576) + (pg.extra_gb::bigint * 1073741824),
+    'free_mb',  st.free_mb, 'extra_gb', pg.extra_gb, 'gb_price', st.gb_price)
+  from public.hissa_pages pg cross join public.hissa_settings st
+  where pg.id = p_page;
+$$;
+revoke all on function public._hissa_quota(uuid) from public, anon, authenticated;
+
+-- للأستاذ (لوحة التحكم)
+create or replace function public.hissa_quota(p_page uuid)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.hissa_owned(p_page) then raise exception 'not allowed'; end if;
+  return public._hissa_quota(p_page);
+end $$;
+revoke all on function public.hissa_quota(uuid) from anon;
+
+-- ===== للـWorker فقط =====
+create or replace function public.hissa_quota_svc(p_page uuid)
+returns jsonb language sql stable security definer set search_path = public as $$
+  select public._hissa_quota(p_page);
+$$;
+create or replace function public.hissa_file_add(p_page uuid, p_path text, p_size bigint, p_store text default 'r2')
+returns jsonb language plpgsql security definer set search_path = public as $$
+begin
+  if left(coalesce(p_path,''), 39) <> 'h-' || p_page::text || '/' then raise exception 'bad path'; end if;
+  insert into public.hissa_files (path, page_id, size, store)
+  values (p_path, p_page, greatest(0, coalesce(p_size,0)), case when p_store = 'sb' then 'sb' else 'r2' end)
+  on conflict (path) do update set size = excluded.size, store = excluded.store;
+  return public._hissa_quota(p_page);
+end $$;
+create or replace function public.hissa_file_del(p_page uuid, p_paths text[])
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare out jsonb;
+begin
+  select coalesce(jsonb_agg(jsonb_build_object('path', path, 'store', store)), '[]'::jsonb) into out
+    from public.hissa_files where page_id = p_page and path = any(coalesce(p_paths, array[]::text[]));
+  delete from public.hissa_files where page_id = p_page and path = any(coalesce(p_paths, array[]::text[]));
+  return out;
+end $$;
+create or replace function public.hissa_file_store(p_path text)
+returns text language sql stable security definer set search_path = public as $$
+  select store from public.hissa_files where path = p_path;
+$$;
+do $$ declare f text; begin
+  foreach f in array array['public.hissa_quota_svc(uuid)', 'public.hissa_file_add(uuid, text, bigint, text)',
+                           'public.hissa_file_del(uuid, text[])', 'public.hissa_file_store(text)']
+  loop
+    execute format('revoke all on function %s from public, anon, authenticated', f);
+    execute format('grant execute on function %s to service_role', f);
+  end loop;
+end $$;
+
+-- ===== /super =====
+create or replace function public.admin_hissa_settings(p_free_mb integer default null, p_gb_price numeric default null)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare st public.hissa_settings%rowtype;
+begin
+  if not public.is_admin() then raise exception 'not allowed'; end if;
+  update public.hissa_settings
+     set free_mb  = greatest(0, coalesce(p_free_mb, free_mb)),
+         gb_price = greatest(0, coalesce(p_gb_price, gb_price)), updated_at = now()
+   where id = 1 returning * into st;
+  return to_jsonb(st);
+end $$;
+
+create or replace function public.admin_hissa_pages()
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'not allowed'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object(
+      'id', p.id, 'slug', p.slug, 'title', p.title, 'client', c.name, 'phone', c.phone,
+      'extra_gb', p.extra_gb, 'quota', public._hissa_quota(p.id),
+      'students', (select count(*) from public.hissa_students s where s.page_id = p.id),
+      'lessons',  (select count(*) from public.hissa_lessons l where l.page_id = p.id))
+      order by p.created_at desc)
+    from public.hissa_pages p left join public.clients c on c.id = p.client_id), '[]'::jsonb);
+end $$;
+
+create or replace function public.admin_hissa_extra(p_page uuid, p_extra_gb integer)
+returns jsonb language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'not allowed'; end if;
+  update public.hissa_pages set extra_gb = greatest(0, least(10000, coalesce(p_extra_gb, 0))) where id = p_page;
+  return public._hissa_quota(p_page);
+end $$;
+
+revoke all on function public.admin_hissa_settings(integer, numeric) from anon;
+revoke all on function public.admin_hissa_pages()                    from anon;
+revoke all on function public.admin_hissa_extra(uuid, integer)       from anon;
+
+-- ============================================================
 --  10) مخزن الملفات: hissa (خاص — ما في قراءة عامة أبداً)
 --      المسار: h-<page_id>/<lesson_id>/...   الحد: 4GB للملف
 --      ملاحظة: الحد العام بـ Supabase › Storage › Settings لازم يكون أكبر من حجم الفيديوهات
@@ -1562,4 +1694,5 @@ union all select 'pages table', to_regclass('public.hissa_pages') is not null
 union all select 'students table', to_regclass('public.hissa_students') is not null
 union all select 'domains table', to_regclass('public.hissa_domains') is not null
 union all select 'whish ingest', to_regprocedure('public.hissa_whish_ingest(uuid,text,numeric,text,text,text,text)') is not null
+union all select 'storage quota', to_regclass('public.hissa_files') is not null
 union all select 'storage bucket', exists (select 1 from storage.buckets where id = 'hissa' and not public);

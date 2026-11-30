@@ -5098,6 +5098,25 @@ async function hissaMediaGet(request, env, tok) {
   const ref = request.headers.get('Referer') || '';
   if (ref) { try { if (new URL(ref).host !== new URL(request.url).host) return new Response('Forbidden', { status: 403 }); } catch (e) {} }
 
+  // الملفات الجديدة على Cloudflare R2 (بلا رسوم مشاهدة) — والقديمة/الاحتياط على Supabase
+  if (env.HISSA_R2) {
+    const obj = await env.HISSA_R2.get(String(o.p), { range: request.headers });
+    if (obj) {
+      const oh = new Headers();
+      let ct0 = o.t || (obj.httpMetadata && obj.httpMetadata.contentType) || 'application/octet-stream';
+      if (/^text\/html|svg|xml|javascript/i.test(ct0)) ct0 = 'application/octet-stream';
+      oh.set('Content-Type', ct0); oh.set('Accept-Ranges', 'bytes'); oh.set('ETag', obj.httpEtag);
+      oh.set('Cache-Control', 'private, no-store, max-age=0'); oh.set('Content-Disposition', 'inline');
+      oh.set('X-Robots-Tag', 'noindex, nofollow'); oh.set('Cross-Origin-Resource-Policy', 'same-origin');
+      let status = 200;
+      if (obj.range && request.headers.get('Range')) {
+        const off = obj.range.offset != null ? obj.range.offset : (obj.range.suffix != null ? obj.size - obj.range.suffix : 0);
+        const len = obj.range.length != null ? obj.range.length : (obj.range.suffix != null ? obj.range.suffix : obj.size - off);
+        oh.set('Content-Range', `bytes ${off}-${off + len - 1}/${obj.size}`); oh.set('Content-Length', String(len)); status = 206;
+      } else oh.set('Content-Length', String(obj.size));
+      return new Response(request.method === 'HEAD' ? null : obj.body, { status, headers: oh });
+    }
+  }
   const h = { ...sbHeaders(env) };
   const range = request.headers.get('Range');
   if (range) h.Range = range;
@@ -5516,6 +5535,131 @@ async function hissaDomain(request, env) {
   return json(400, { ok: false, error: 'bad_op' });
 }
 
+// ---------- رفع الملفات (مع حد المساحة لكل أستاذ) ----------
+//  R2 مفعّل (binding HISSA_R2): كل شي بيمرّ من هون — صور العروض بطلب واحد، الفيديو بقطع 20MB
+//  بدون R2: الصور بتنرفع من هون على Supabase، والفيديو بـTUS من المتصفح ثم «complete» بيسجّل حجمو
+const HISSA_PART = 20 * 1024 * 1024;
+async function hissaOwnerOf(request, env, pid) {
+  if (!HISSA_UUID_RE.test(String(pid || ''))) return false;
+  const r = await hRpcUser(env, request, 'hissa_panel_info', { p_page: pid });
+  return !r.error && !!r.data;
+}
+function hissaKeyOk(pid, key) {
+  key = String(key || '');
+  return key.startsWith('h-' + pid + '/') && key.length < 300 && !key.includes('..') && /^[A-Za-z0-9._\/-]+$/.test(key);
+}
+function hQuotaErr(q, extra) {
+  return json(200, { ok: false, error: 'quota', used: q.used, limit: q.limit, gb_price: q.gb_price, need: extra });
+}
+async function sbObjectSize(env, key) {
+  const i = key.lastIndexOf('/');
+  const r = await fetch(`${env.SUPABASE_URL}/storage/v1/object/list/hissa`, {
+    method: 'POST', headers: { ...sbHeaders(env), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prefix: key.slice(0, i), search: key.slice(i + 1), limit: 5 })
+  });
+  const j = r.ok ? await r.json() : [];
+  const hit = (j || []).find(x => x.name === key.slice(i + 1));
+  return hit && hit.metadata ? Number(hit.metadata.size) || 0 : -1;
+}
+async function hissaDeleteKeys(env, pid, keys) {
+  const rows = await hRpc(env, 'hissa_file_del', { p_page: pid, p_paths: keys }).catch(() => []);
+  const sbKeys = [];
+  for (const k of keys) {
+    const row = (rows || []).find(x => x.path === k);
+    if (env.HISSA_R2 && (!row || row.store === 'r2')) { try { await env.HISSA_R2.delete(k); } catch (e) {} }
+    if (!row || row.store === 'sb') sbKeys.push(k);
+  }
+  if (sbKeys.length) await fetch(`${env.SUPABASE_URL}/storage/v1/object/hissa`, {
+    method: 'DELETE', headers: { ...sbHeaders(env), 'Content-Type': 'application/json' }, body: JSON.stringify({ prefixes: sbKeys })
+  }).catch(() => {});
+}
+// POST /api/hissa/upload/<op>   (Authorization: Bearer <jwt الأستاذ>)
+//   quota   { page_id }
+//   put     ?page=&key=  (body = الملف، حتى 20MB) — صور العروض
+//   init    { page_id, key, size, type }  → { mode: 'r2', upload_id, part_size } | { mode: 'tus' }
+//   part    ?page=&key=&upload=&n=  (body = قطعة)
+//   complete{ page_id, key, upload_id?, parts? }
+//   abort   { page_id, key, upload_id }
+//   delete  { page_id, keys: [] }
+async function hissaUpload(request, env, url, op) {
+  if (request.method !== 'POST' && request.method !== 'PUT') return json(405, { ok: false, error: 'method' });
+  const isBody = op === 'put' || op === 'part';
+  const b = isBody ? {} : (await hBody(request) || {});
+  const pid = isBody ? url.searchParams.get('page') : b.page_id;
+  if (!await hissaOwnerOf(request, env, pid)) return json(403, { ok: false, error: 'forbidden' });
+  const quota = () => hRpc(env, 'hissa_quota_svc', { p_page: pid });
+  try {
+    if (op === 'quota') return json(200, { ok: true, quota: await quota(), r2: !!env.HISSA_R2 });
+    if (op === 'delete') {
+      const keys = (Array.isArray(b.keys) ? b.keys : []).filter(k => hissaKeyOk(pid, k)).slice(0, 500);
+      if (keys.length) await hissaDeleteKeys(env, pid, keys);
+      return json(200, { ok: true, quota: await quota() });
+    }
+    const key = isBody ? url.searchParams.get('key') : b.key;
+    if (!hissaKeyOk(pid, key)) return json(400, { ok: false, error: 'bad_key' });
+    if (op === 'put') {
+      const len = Number(request.headers.get('Content-Length') || 0);
+      if (len > HISSA_PART) return json(413, { ok: false, error: 'too_large' });
+      const q = await quota();
+      if (q.used + len > q.limit) return hQuotaErr(q, len);
+      const buf = await request.arrayBuffer();
+      if (buf.byteLength > HISSA_PART) return json(413, { ok: false, error: 'too_large' });
+      if (q.used + buf.byteLength > q.limit) return hQuotaErr(q, buf.byteLength);
+      const type = (request.headers.get('Content-Type') || 'application/octet-stream').slice(0, 80);
+      let store = 'r2';
+      if (env.HISSA_R2) await env.HISSA_R2.put(key, buf, { httpMetadata: { contentType: type } });
+      else {
+        store = 'sb';
+        const r = await fetch(`${env.SUPABASE_URL}/storage/v1/object/hissa/${key.split('/').map(encodeURIComponent).join('/')}`, {
+          method: 'POST', headers: { ...sbHeaders(env), 'Content-Type': type, 'x-upsert': 'true' }, body: buf });
+        if (!r.ok) return json(500, { ok: false, error: 'store', detail: (await r.text()).slice(0, 150) });
+      }
+      return json(200, { ok: true, quota: await hRpc(env, 'hissa_file_add', { p_page: pid, p_path: key, p_size: buf.byteLength, p_store: store }) });
+    }
+    if (op === 'init') {
+      const size = Number(b.size) || 0;
+      const q = await quota();
+      if (size <= 0) return json(400, { ok: false, error: 'bad_size' });
+      if (q.used + size > q.limit) return hQuotaErr(q, size);
+      if (!env.HISSA_R2) return json(200, { ok: true, mode: 'tus' });
+      const mpu = await env.HISSA_R2.createMultipartUpload(key, { httpMetadata: { contentType: String(b.type || 'application/octet-stream').slice(0, 80) } });
+      return json(200, { ok: true, mode: 'r2', upload_id: mpu.uploadId, part_size: HISSA_PART });
+    }
+    if (op === 'part') {
+      if (!env.HISSA_R2) return json(400, { ok: false, error: 'no_r2' });
+      const n = Number(url.searchParams.get('n')), up = url.searchParams.get('upload') || '';
+      if (!(n >= 1 && n <= 10000) || !up) return json(400, { ok: false, error: 'bad_part' });
+      const buf = await request.arrayBuffer();
+      if (buf.byteLength > HISSA_PART) return json(413, { ok: false, error: 'too_large' });
+      const part = await env.HISSA_R2.resumeMultipartUpload(key, up).uploadPart(n, buf);
+      return json(200, { ok: true, part_number: part.partNumber, etag: part.etag });
+    }
+    if (op === 'abort') {
+      if (env.HISSA_R2 && b.upload_id) { try { await env.HISSA_R2.resumeMultipartUpload(key, String(b.upload_id)).abort(); } catch (e) {} }
+      return json(200, { ok: true });
+    }
+    if (op === 'complete') {
+      let size = 0, store = 'r2';
+      if (env.HISSA_R2 && b.upload_id) {
+        const parts = (Array.isArray(b.parts) ? b.parts : []).map(x => ({ partNumber: Number(x.part_number), etag: String(x.etag) }));
+        const obj = await env.HISSA_R2.resumeMultipartUpload(key, String(b.upload_id)).complete(parts);
+        size = obj.size;
+      } else {
+        store = 'sb'; size = await sbObjectSize(env, key);
+        if (size < 0) return json(404, { ok: false, error: 'not_uploaded' });
+      }
+      const q = await quota();
+      if (q.used + size > q.limit) {   // حد المساحة: الملف بينحذف
+        if (store === 'r2') await env.HISSA_R2.delete(key).catch(() => {});
+        else await hissaDeleteKeys(env, pid, [key]);
+        return hQuotaErr(q, size);
+      }
+      return json(200, { ok: true, size, quota: await hRpc(env, 'hissa_file_add', { p_page: pid, p_path: key, p_size: size, p_store: store }) });
+    }
+  } catch (e) { return json(500, { ok: false, error: 'server', detail: String(e.message || e).slice(0, 200) }); }
+  return json(400, { ok: false, error: 'bad_op' });
+}
+
 // موجّه مسارات /api/hissa/*
 async function hissaApi(request, env, url) {
   const p = url.pathname;
@@ -5525,6 +5669,8 @@ async function hissaApi(request, env, url) {
   if (p === '/api/hissa/whish/ping') return hissaWhish(request, env, 'ping');
   if (p === '/api/hissa/login') return hissaLogin(request, env);
   if (p === '/api/hissa/domain') return hissaDomain(request, env);
+  let u = p.match(/^\/api\/hissa\/upload\/(quota|put|init|part|complete|abort|delete)$/);
+  if (u) return hissaUpload(request, env, url, u[1]);
   let m = p.match(/^\/api\/hissa\/admin-wa\/(send|verify|own-send|own-verify|own-remove)$/);
   if (m) return hissaAdminWa(request, env, m[1]);
   m = p.match(/^\/api\/hissa\/wa\/(config|send|verify)$/);
