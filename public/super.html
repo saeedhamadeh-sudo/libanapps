@@ -1084,6 +1084,11 @@ function subLinks(s){
           (s.product_code==='club' && s.ref_slug
             ? '<a class="btn alt sm" style="text-decoration:none" target="_blank" '+
               'href="/portal-club/'+encodeURIComponent(s.ref_slug)+'/admin">لوحة النادي</a> ' : '')+
+          (s.product_code==='hissa' && s.ref_slug
+            ? '<a class="btn alt sm" style="text-decoration:none" target="_blank" '+
+              'href="/h/'+encodeURIComponent(s.ref_slug)+'/admin">لوحة الأستاذ</a> '+
+              '<a class="btn alt sm" style="text-decoration:none" target="_blank" '+
+              'href="/h/'+encodeURIComponent(s.ref_slug)+'">صفحة التلاميذ</a> ' : '')+
           (s.product_code==='link' && s.ref_slug
             ? '<a class="btn alt sm" style="text-decoration:none" target="_blank" '+
               'href="/portal-link/'+encodeURIComponent(s.ref_slug)+'/admin">لوحة الصفحة</a> '+
@@ -2486,12 +2491,12 @@ $('#oCreate').addEventListener('click',async function(){
 function toggleMenuBox(){
   $('#menuBox').classList.toggle('hidden', $('#nProd').value!=='menu');
   var pv=$('#nProd').value;
-  $('#alumBox').classList.toggle('hidden', pv!=='alum' && pv!=='store' && pv!=='club' && pv!=='motor' && pv!=='link');
+  $('#alumBox').classList.toggle('hidden', pv!=='alum' && pv!=='store' && pv!=='club' && pv!=='motor' && pv!=='link' && pv!=='hissa');
   aSlugPreview();
 }
 function aSlugPreview(){
   var pv=$('#nProd').value, v=$('#aSlug').value;
-  var pre= pv==='link' ? 'libanapps.com/l/' : pv==='club' ? 'libanapps.com/portal-club/' : pv==='motor' ? 'libanapps.com/portal-motor/' : (pv==='store' ? 'libanapps.com/portal-store/' : 'libanapps.com/portal/');
+  var pre= pv==='hissa' ? 'libanapps.com/h/' : pv==='link' ? 'libanapps.com/l/' : pv==='club' ? 'libanapps.com/portal-club/' : pv==='motor' ? 'libanapps.com/portal-motor/' : (pv==='store' ? 'libanapps.com/portal-store/' : 'libanapps.com/portal/');
   $('#aSlugPrev').textContent=pre+(v||'…');
 }
 $('#nProd').addEventListener('change',toggleMenuBox);
@@ -2544,6 +2549,13 @@ $('#genBtn').addEventListener('click',async function(){
         p_days:days,p_price:Number($('#nPrice').value)||0});
       if(lr.error) throw lr.error;
       show(lr.data.key,'https://libanapps.com/portal-link/'+lr.data.slug+'/admin',lr.data.expires_at);
+    }else if(prod==='hissa'){
+      var hsSlug=$('#aSlug').value.trim();
+      if(!hsSlug) throw new Error('اكتب رابط صفحة الأستاذ (بالإنكليزية)');
+      var hr=await sb.rpc('admin_new_hissa',{p_client:client,p_slug:hsSlug,p_biz:$('#aBiz').value.trim(),
+        p_days:days,p_price:Number($('#nPrice').value)||0});
+      if(hr.error) throw hr.error;
+      show(hr.data.key,'https://libanapps.com/h/'+hr.data.slug+'/admin',hr.data.expires_at);
     }else if(prod==='motor'){
       var moSlug=$('#aSlug').value.trim();
       if(!moSlug) throw new Error('اكتب رابط المولّد (بالإنكليزية)');

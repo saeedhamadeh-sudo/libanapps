@@ -17,7 +17,9 @@
 
   /* ---------- اسم التطبيق حسب الصفحة ---------- */
   var path=location.pathname||'/';
+  var CFG=W.LA_PWA||{};   // صفحة بتحدد اسم وأيقونة تطبيقها (مثلاً «حصّة»: اسم الأستاذ وصورته)
   function appName(){
+    if(CFG.name) return String(CFG.name);
     if(/^\/(portal-trade\/|trade$|app-trade)/i.test(path)) return 'LibanApps — محاسبة التجارة';
     if(/^\/(portal\/|alum$)/i.test(path) || /app-alum/i.test(path)) return 'LibanApps — محاسبة الصناعيين';
     if(/^\/(portal-motor\/|app-motor)/i.test(path)) return 'LibanApps — المولّدات';
@@ -26,14 +28,14 @@
 
   /* ---------- manifest + أيقونات ---------- */
   function head(tag,attrs){ var e=D.createElement(tag); for(var k in attrs) e.setAttribute(k,attrs[k]); D.head.appendChild(e); return e; }
-  var murl='/app.webmanifest?s='+encodeURIComponent(path+(location.search||''))+'&n='+encodeURIComponent(appName());
+  var murl='/app.webmanifest?s='+encodeURIComponent(path+(location.search||''))+'&n='+encodeURIComponent(appName())+(CFG.icon?'&i='+encodeURIComponent(String(CFG.icon).replace(/\?.*$/,'')):'');
   var ml=D.querySelector('link[rel="manifest"]');
   if(ml) ml.setAttribute('href',murl); else head('link',{rel:'manifest',href:murl});
-  if(!D.querySelector('link[rel="apple-touch-icon"]')) head('link',{rel:'apple-touch-icon',href:'/assets/logo/icon-180.png'});
+  if(!D.querySelector('link[rel="apple-touch-icon"]')) head('link',{rel:'apple-touch-icon',href:CFG.icon?String(CFG.icon).replace(/\?.*$/,'')+'?w=240':'/assets/logo/icon-180.png'});
   if(!D.querySelector('meta[name="apple-mobile-web-app-capable"]')){
     head('meta',{name:'apple-mobile-web-app-capable',content:'yes'});
     head('meta',{name:'mobile-web-app-capable',content:'yes'});
-    head('meta',{name:'apple-mobile-web-app-title',content:'LibanApps'});
+    head('meta',{name:'apple-mobile-web-app-title',content:CFG.name?String(CFG.name).slice(0,24):'LibanApps'});
     head('meta',{name:'apple-mobile-web-app-status-bar-style',content:'default'});
   }
   // Service Worker (مطلوب للتثبيت على أندرويد) — نفس ملف برامج المحاسبة، ما بيخزّن غير صفحاتها
@@ -56,6 +58,10 @@
         s2:'Choisissez « Sur l’écran d’accueil »',s2b:'S’il n’apparaît pas, faites défiler le menu.',s3:'Touchez « Ajouter »',s3b:'L’icône LibanApps apparaît parmi vos applications.',
         safari:'Sur iPhone, ouvrez cette page dans Safari pour l’installer.',done:'Terminé',close:'Fermer',btn:'Installer l’app',mTitle:'Installer LibanApps',m1:'Ouvrez le menu du navigateur',m1b:'Les trois points ⋮ en haut (ou en bas) de l’écran.',m2:'Choisissez « Installer l’application » ou « Ajouter à l’écran d’accueil »',m2b:'Sur ordinateur : l’icône d’installation dans la barre d’adresse.',m3:'Touchez « Installer »',m3b:'L’icône LibanApps apparaît avec vos applications.',inapp:'Vous êtes dans le navigateur d’une app (Facebook/WhatsApp…). Ouvrez cette page dans Chrome pour l’installer.'}
   };
+  if(CFG.name){
+    var NM=String(CFG.name).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; });
+    for(var lk in TX) for(var kk in TX[lk]) TX[lk][kk]=String(TX[lk][kk]).replace(/LibanApps/g,NM);
+  }
   function lang(){
     var l=null;
     try{ if(typeof W.siteLang==='function') l=W.siteLang(); }catch(e){}
@@ -93,6 +99,7 @@
   var SHARE='<svg viewBox="0 0 24 24" fill="none" stroke="#1F6FEB" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M5 11v8a2 2 0 002 2h10a2 2 0 002-2v-8"/></svg>';
   var ADD='<svg viewBox="0 0 24 24" fill="none" stroke="#10283C" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg>';
 
+  var ICO=CFG.icon?String(CFG.icon).replace(/\?.*$/,'')+'?w=192':'/assets/logo/icon-192.png';
   var deferred=null, bar=null;
   function laterSet(){ try{ localStorage.setItem(KEY,String(Date.now())); }catch(e){} }
   function laterActive(){ try{ var v=+localStorage.getItem(KEY)||0; return Date.now()-v < LATER_DAYS*864e5; }catch(e){ return false; } }
@@ -103,7 +110,7 @@
     style();
     bar=D.createElement('div'); bar.className='la-pwa'; bar.setAttribute('role','dialog'); bar.setAttribute('aria-label',t('title')); bar.dir=dirOf();
     bar.setAttribute('data-la-noi18n','');
-    bar.innerHTML='<img src="/assets/logo/icon-192.png" alt=""><div class="tx"><b>'+t('title')+'</b><small>'+t('sub')+'</small></div>'+
+    bar.innerHTML='<img src="'+ICO+'" alt=""><div class="tx"><b>'+t('title')+'</b><small>'+t('sub')+'</small></div>'+
       '<div class="bt"><button type="button" class="go">'+t('install')+'</button><button type="button" class="no">'+t('later')+'</button></div>';
     bar.querySelector('.go').addEventListener('click',install);
     bar.querySelector('.no').addEventListener('click',function(){ laterSet(); hideBar(); });
@@ -114,7 +121,7 @@
     style();
     var m=D.createElement('div'); m.className='la-pwa-m'; m.dir=dirOf(); m.setAttribute('data-la-noi18n','');
     var inSafari=/Safari/i.test(UA) && !/CriOS|FxiOS|EdgiOS|OPiOS|GSA|FBAN|FBAV|Instagram/i.test(UA);
-    m.innerHTML='<div class="la-pwa-d" role="dialog" aria-modal="true"><h3><img src="/assets/logo/icon-192.png" alt="">'+t('iosTitle')+'</h3>'+
+    m.innerHTML='<div class="la-pwa-d" role="dialog" aria-modal="true"><h3><img src="'+ICO+'" alt="">'+t('iosTitle')+'</h3>'+
       (inSafari?'':'<p class="note">'+t('safari')+'</p>')+
       '<ol><li><div><b>'+t('s1')+' '+SHARE+'</b><span>'+t('s1b')+'</span></div></li>'+
       '<li><div><b>'+t('s2')+' '+ADD+'</b><span>'+t('s2b')+'</span></div></li>'+
@@ -130,7 +137,7 @@
     var inApp=/FBAN|FBAV|Instagram|WhatsApp|Line\/|wv\)/i.test(UA);
     var m=D.createElement('div'); m.className='la-pwa-m'; m.dir=dirOf();
     var DOTS='<svg viewBox="0 0 24 24" fill="#10283C" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>';
-    m.innerHTML='<div class="la-pwa-d" role="dialog" aria-modal="true"><h3><img src="/assets/logo/icon-192.png" alt="">'+t('mTitle')+'</h3>'+
+    m.innerHTML='<div class="la-pwa-d" role="dialog" aria-modal="true"><h3><img src="'+ICO+'" alt="">'+t('mTitle')+'</h3>'+
       (inApp?'<p class="note">'+t('inapp')+'</p>':'')+
       '<ol><li><div><b>'+t('m1')+' '+DOTS+'</b><span>'+t('m1b')+'</span></div></li>'+
       '<li><div><b>'+t('m2')+' '+ADD+'</b><span>'+t('m2b')+'</span></div></li>'+

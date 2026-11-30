@@ -3729,6 +3729,8 @@ async function storeDomain(request, env) {
     if (dup.length) return json(400, { error: 'هذا النطاق مرتبط بمتجر آخر' });
     const dupL = await sbGet(env, `link_domains?domain=eq.${encodeURIComponent(domain)}&select=id&limit=1`).catch(() => []);
     if (dupL.length) return json(400, { error: 'هذا النطاق مرتبط بصفحة «وصلة»' });
+    const dupH = await sbGet(env, `hissa_domains?domain=eq.${encodeURIComponent(domain)}&select=id&limit=1`).catch(() => []);
+    if (dupH.length) return json(400, { error: 'هذا النطاق مرتبط بصفحة «حصّة»' });
 
     let info = { cname_target: target };
     let cfId = null, mapped = { status: 'pending', cf_status: '', ssl_status: '' };
@@ -3804,7 +3806,8 @@ async function motorDomain(request, env) {
     const d1 = await sbGet(env, `motor_domains?domain=eq.${encodeURIComponent(domain)}&select=id&limit=1`);
     const d2 = await sbGet(env, `store_domains?domain=eq.${encodeURIComponent(domain)}&select=id&limit=1`);
     const d3 = await sbGet(env, `link_domains?domain=eq.${encodeURIComponent(domain)}&select=id&limit=1`).catch(() => []);
-    if (d1.length || d2.length || d3.length) return json(400, { ok: false, error: 'dom_taken' });
+    const d4 = await sbGet(env, `hissa_domains?domain=eq.${encodeURIComponent(domain)}&select=id&limit=1`).catch(() => []);
+    if (d1.length || d2.length || d3.length || d4.length) return json(400, { ok: false, error: 'dom_taken' });
     let info = { cname_target: target };
     let cfId = null, mapped = { status: 'pending', cf_status: '', ssl_status: '' };
     if (cfOn) {
@@ -4813,8 +4816,8 @@ async function linkDomain(request, env) {
     if (!domain) return json(400, { ok: false, error: 'dom_bad' });
     if (isPlatformHost(domain, env)) return json(400, { ok: false, error: 'dom_reserved' });
     const q = `?domain=eq.${encodeURIComponent(domain)}&select=id&limit=1`;
-    const [a, b, c] = await Promise.all([sbGet(env, 'link_domains' + q), sbGet(env, 'store_domains' + q), sbGet(env, 'motor_domains' + q)]);
-    if (a.length || b.length || c.length) return json(400, { ok: false, error: 'dom_taken' });
+    const [a, b, c, h] = await Promise.all([sbGet(env, 'link_domains' + q), sbGet(env, 'store_domains' + q), sbGet(env, 'motor_domains' + q), sbGet(env, 'hissa_domains' + q).catch(() => [])]);
+    if (a.length || b.length || c.length || h.length) return json(400, { ok: false, error: 'dom_taken' });
     let info = { cname_target: target };
     let cfId = null, mapped = { status: 'pending', cf_status: '', ssl_status: '' };
     if (cfOn) {
@@ -4970,6 +4973,567 @@ async function linkHit(request, env) {
   return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
 }
 
+// ============================================================
+//  «حصّة» (Hissa) — منصّة دروس واشتراكات للأساتذة
+//  · /h/<slug>            صفحة التلاميذ (تسجيل، دخول، الباقات، الدروس)
+//  · /h/<slug>/admin      لوحة الأستاذ (admin / 0000 أو حساب LibanApps)
+//  · /api/hissa/sign      روابط موقّعة قصيرة العمر للفيديو وصفحات العروض
+//  · /api/hissa/m/<tok>   بث الملف من المخزن الخاص (مع Range) — ما في رابط عام أبداً
+//  · /api/hissa/whish/*   تطبيق «Whish Auto» على تلفون الأستاذ (نفس بروتوكول لوحة SMM)
+//  · /api/hissa/wa/*      دخول التلميذ / تغيير رقمه بكود واتساب (كل الدول ما عدا إسرائيل)
+//  · /api/hissa/2fa/*     التحقق بخطوتين (TOTP) للتلميذ
+//  · /api/hissa/login, /api/hissa/admin-wa/*   دخول لوحة الأستاذ
+//  · /api/hissa/domain    دومين خاص (Cloudflare for SaaS) — متل «وصلة»
+// ============================================================
+const HISSA_SLUG_RE = /^[a-z0-9][a-z0-9-]{1,30}$/;
+const HISSA_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const HISSA_VIDEO_TTL = 4 * 3600;     // رابط الفيديو صالح 4 ساعات
+const HISSA_SLIDE_TTL = 30 * 60;      // صفحة العرض صالحة نص ساعة
+
+function hHex(n) { return Array.from(crypto.getRandomValues(new Uint8Array(n)), b => b.toString(16).padStart(2, '0')).join(''); }
+function hB64u(bytes) {
+  let s = ''; const a = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  for (let i = 0; i < a.length; i++) s += String.fromCharCode(a[i]);
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function hFromB64u(s) {
+  const b = atob(String(s).replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((String(s).length + 3) % 4));
+  const a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a;
+}
+function hEq(a, b) {
+  a = String(a || ''); b = String(b || '');
+  if (a.length !== b.length) return false;
+  let r = 0; for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return r === 0;
+}
+async function hRpc(env, fn, args) {
+  const r = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/${fn}`, {
+    method: 'POST', headers: { ...sbHeaders(env), 'Content-Type': 'application/json' }, body: JSON.stringify(args || {})
+  });
+  const t = await r.text();
+  let d = null; try { d = t ? JSON.parse(t) : null; } catch (e) { d = t; }
+  if (!r.ok) throw new Error((d && d.message) || String(t).slice(0, 200) || ('rpc ' + fn + ' ' + r.status));
+  return d;
+}
+// نفس الدالة بس بجلسة المستخدم نفسه (حتى تنطبق صلاحياته — hissa_owned)
+async function hRpcUser(env, request, fn, args) {
+  const token = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+  if (!token) return { error: 'login' };
+  const r = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/${fn}`, {
+    method: 'POST',
+    headers: { apikey: env.SUPABASE_ANON_KEY || 'sb_publishable_ypfm_aulpcqBpeFpyD_7iw_mA4DNlR5', Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(args || {})
+  });
+  if (!r.ok) return { error: (await r.text()).slice(0, 200) };
+  return { data: await r.json() };
+}
+async function hBody(request) { try { return await request.json(); } catch (e) { return null; } }
+
+// ---------- توقيع روابط الملفات ----------
+let HISSA_KEY = null;
+async function hissaKey(env) {
+  if (HISSA_KEY) return HISSA_KEY;
+  const seed = new TextEncoder().encode('hissa-media|' + String(env.HISSA_MEDIA_SECRET || env.SUPABASE_SERVICE_KEY || ''));
+  const raw = await crypto.subtle.digest('SHA-256', seed);
+  HISSA_KEY = await crypto.subtle.importKey('raw', raw, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
+  return HISSA_KEY;
+}
+async function hissaSign(env, obj) {
+  const p = hB64u(new TextEncoder().encode(JSON.stringify(obj)));
+  const sig = await crypto.subtle.sign('HMAC', await hissaKey(env), new TextEncoder().encode(p));
+  return p + '.' + hB64u(sig);
+}
+async function hissaVerify(env, tok) {
+  const m = String(tok || '').match(/^([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/);
+  if (!m) return null;
+  let ok = false;
+  try { ok = await crypto.subtle.verify('HMAC', await hissaKey(env), hFromB64u(m[2]), new TextEncoder().encode(m[1])); } catch (e) { return null; }
+  if (!ok) return null;
+  let o; try { o = JSON.parse(new TextDecoder().decode(hFromB64u(m[1]))); } catch (e) { return null; }
+  if (!o || !o.p || !o.e || o.e < Math.floor(Date.now() / 1000)) return null;
+  return o;
+}
+
+// POST /api/hissa/sign { token, lesson }  (التلميذ)
+//      أو Authorization: Bearer <jwt> + { lesson, owner: true }  (معاينة الأستاذ)
+async function hissaSignApi(request, env) {
+  if (request.method !== 'POST') return json(405, { ok: false, error: 'method' });
+  const b = await hBody(request);
+  if (!b || !HISSA_UUID_RE.test(String(b.lesson || ''))) return json(400, { ok: false, error: 'bad_lesson' });
+  let m, who;
+  if (b.owner) {
+    const r = await hRpcUser(env, request, 'hissa_owner_media', { p_lesson: b.lesson });
+    if (r.error) return json(401, { ok: false, error: 'login' });
+    m = r.data; who = 'owner';
+  } else {
+    if (!/^[0-9a-f]{48}$/.test(String(b.token || ''))) return json(401, { ok: false, error: 'session' });
+    try { m = await hRpc(env, 'hissa_media', { p_token: b.token, p_lesson: b.lesson }); }
+    catch (e) { return json(500, { ok: false, error: 'server', detail: String(e.message || e) }); }
+    who = m && m.student_id;
+  }
+  if (!m || !m.ok) return json(200, { ok: false, error: (m && m.reason) || 'locked' });
+  const now = Math.floor(Date.now() / 1000);
+  const out = { ok: true, kind: m.kind };
+  if (m.kind === 'video') {
+    if (!m.video_path) return json(200, { ok: false, error: 'no_file' });
+    out.video = '/api/hissa/m/' + await hissaSign(env, { p: m.video_path, t: m.video_mime || '', u: who, e: now + HISSA_VIDEO_TTL });
+  } else if (m.kind === 'slides') {
+    const list = Array.isArray(m.slides) ? m.slides : [];
+    out.slides = [];
+    for (const p of list) out.slides.push('/api/hissa/m/' + await hissaSign(env, { p, t: '', u: who, e: now + HISSA_SLIDE_TTL }));
+  }
+  return json(200, out);
+}
+
+// GET /api/hissa/m/<tok> — بث الملف (يدعم Range للفيديو). ما بينفتح كصفحة لحالو.
+async function hissaMediaGet(request, env, tok) {
+  if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method not allowed', { status: 405 });
+  const o = await hissaVerify(env, tok);
+  if (!o) return new Response('Link expired', { status: 403, headers: { 'Cache-Control': 'no-store' } });
+  // فتح الرابط مباشرة بالمتصفح (صفحة / تنزيل) ممنوع — بس من جوّا صفحة «حصّة» نفسها
+  const dest = request.headers.get('Sec-Fetch-Dest') || '';
+  const site = request.headers.get('Sec-Fetch-Site') || '';
+  if (dest === 'document' || dest === 'iframe' || dest === 'embed' || dest === 'object') return new Response('Forbidden', { status: 403 });
+  if (site && site !== 'same-origin') return new Response('Forbidden', { status: 403 });
+  const ref = request.headers.get('Referer') || '';
+  if (ref) { try { if (new URL(ref).host !== new URL(request.url).host) return new Response('Forbidden', { status: 403 }); } catch (e) {} }
+
+  const h = { ...sbHeaders(env) };
+  const range = request.headers.get('Range');
+  if (range) h.Range = range;
+  const up = await fetch(`${env.SUPABASE_URL}/storage/v1/object/authenticated/hissa/${String(o.p).split('/').map(encodeURIComponent).join('/')}`, { method: request.method, headers: h });
+  if (!up.ok && up.status !== 206) {
+    return new Response(up.status === 416 ? 'Range not satisfiable' : 'File not found', { status: up.status === 416 ? 416 : 404, headers: { 'Cache-Control': 'no-store' } });
+  }
+  const out = new Headers();
+  for (const k of ['Content-Length', 'Content-Range', 'ETag', 'Last-Modified']) { const v = up.headers.get(k); if (v) out.set(k, v); }
+  let ct = o.t || up.headers.get('Content-Type') || 'application/octet-stream';
+  if (/^text\/html|svg|xml|javascript/i.test(ct)) ct = 'application/octet-stream';
+  out.set('Content-Type', ct);
+  out.set('Accept-Ranges', 'bytes');
+  out.set('Cache-Control', 'private, no-store, max-age=0');
+  out.set('Content-Disposition', 'inline');
+  out.set('X-Robots-Tag', 'noindex, nofollow');
+  out.set('Cross-Origin-Resource-Policy', 'same-origin');
+  return new Response(up.body, { status: up.status, headers: out });
+}
+
+// ---------- Whish Auto (تطبيق الأندرويد) ----------
+// طلب موقّع: X-Device-Token + X-Timestamp + X-Signature = HMAC-SHA256(secret, ts + "." + body)
+function parseWhish(title, text) {
+  const all = (String(title || '') + ' \n ' + String(text || '')).replace(/ /g, ' ');
+  const out = { amount: 0, currency: '', note: '', sender: '' };
+  let m = all.match(/transferred\s+(?:(USD|LBP|LL|L\.L\.?|\$)\s*)?([0-9][0-9,]*(?:\.[0-9]+)?)\s*(USD|LBP|LL|L\.L\.?|\$)?/i);
+  if (m) {
+    out.amount = Number(m[2].replace(/,/g, '')) || 0;
+    out.currency = String(m[1] || m[3] || '').toUpperCase().replace(/\.$/, '');
+    if (out.currency === 'LL' || out.currency === 'L.L') out.currency = 'LBP';
+    if (out.currency === '$') out.currency = 'USD';
+  }
+  const n = all.match(/note\s*[:：]\s*([^\n]*)/i);
+  if (n) out.note = n[1].trim().slice(0, 200);
+  const s = String(text || '').match(/^\s*(.+?)\s+transferred/i);
+  if (s) out.sender = s[1].trim().slice(0, 120);
+  return out;
+}
+async function hissaWhish(request, env, op) {
+  if (request.method !== 'POST') return json(405, { error: 'method' });
+  const raw = await request.text();
+  const tok = request.headers.get('X-Device-Token') || '';
+  const ts = request.headers.get('X-Timestamp') || '';
+  const sig = (request.headers.get('X-Signature') || '').toLowerCase();
+  if (!/^hd_[0-9a-f]{36}$/.test(tok)) return json(401, { error: 'device' });
+  let dev;
+  try { dev = await hRpc(env, 'hissa_device_get', { p_token: tok }); } catch (e) { return json(500, { error: 'server' }); }
+  if (!dev || !dev.id || !dev.is_active) return json(401, { error: 'device' });
+  if (!/^\d{9,11}$/.test(ts) || Math.abs(Date.now() / 1000 - Number(ts)) > 900) return json(401, { error: 'time' });
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(dev.secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const mac = Array.from(new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(ts + '.' + raw))), b => b.toString(16).padStart(2, '0')).join('');
+  if (!hEq(mac, sig)) return json(401, { error: 'signature' });
+  const app = (request.headers.get('X-App-Version') || '').slice(0, 20);
+  if (op === 'ping') {
+    try { await hRpc(env, 'hissa_device_ping', { p_device: dev.id, p_app: app }); } catch (e) {}
+    return json(200, { ok: true, status: 'ok' });
+  }
+  let b; try { b = JSON.parse(raw || '{}'); } catch (e) { return json(400, { error: 'bad json' }); }
+  const text = String(b.text || '').slice(0, 2000);
+  if (!/transferred/i.test(text)) return json(200, { status: 'ignored' });
+  const p = parseWhish(b.title, text);
+  const nkey = (String(b.key || '').slice(0, 200) + '|' + String(b.posted_at || '')).slice(0, 240);
+  try {
+    if (app) hRpc(env, 'hissa_device_ping', { p_device: dev.id, p_app: app }).catch(() => {});
+    const r = await hRpc(env, 'hissa_whish_ingest', {
+      p_device: dev.id, p_key: nkey, p_amount: p.amount, p_currency: p.currency, p_note: p.note, p_sender: p.sender,
+      p_raw: (String(b.title || '') + ' | ' + text).slice(0, 1000)
+    });
+    return json(200, { ok: true, status: (r && r.status) || 'review' });
+  } catch (e) {
+    return json(500, { error: 'server', detail: String(e.message || e).slice(0, 150) });
+  }
+}
+
+// ---------- دخول لوحة الأستاذ (admin / 0000) ----------
+async function hissaPanelUser(env, pageId) {
+  const email = `hissa-${pageId}@panel.libanapps.com`;
+  const cr = await fetch(`${env.SUPABASE_URL}/auth/v1/admin/users`, {
+    method: 'POST', headers: { ...sbHeaders(env), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password: hHex(24), email_confirm: true, user_metadata: { hissa_panel: pageId } })
+  });
+  if (cr.ok) return (await cr.json()).id;
+  const t = await cr.text();
+  if (!/already|exists|registered/i.test(t)) throw new Error(t.slice(0, 150));
+  const lk = await fetch(`${env.SUPABASE_URL}/auth/v1/admin/users?filter=${encodeURIComponent(email)}`, { headers: sbHeaders(env) });
+  const lj = lk.ok ? await lk.json() : {};
+  const hit = (lj.users || []).find(u => String(u.email).toLowerCase() === email);
+  if (!hit) throw new Error('panel user not found');
+  return hit.id;
+}
+async function hissaPanelSession(env, d) {
+  let uid = d.uid;
+  if (!uid) {
+    uid = await hissaPanelUser(env, d.page_id);
+    await hRpc(env, 'hissa_panel_set_uid', { p_page: d.page_id, p_uid: uid });
+  }
+  const sess = await waSessionFor(env, uid);
+  if (sess.error) throw new Error(sess.error);
+  return sess.token;
+}
+async function hissaLogin(request, env) {
+  if (request.method !== 'POST') return json(405, { ok: false, error: 'method' });
+  const b = await hBody(request) || {};
+  const slug = String(b.slug || '').trim().toLowerCase();
+  if (!HISSA_SLUG_RE.test(slug)) return json(200, { ok: false, error: 'bad' });
+  let d;
+  try { d = await hRpc(env, 'hissa_panel_login', { p_slug: slug, p_user: String(b.username || '').slice(0, 60), p_pass: String(b.password || '').slice(0, 200) }); }
+  catch (e) { return json(500, { ok: false, error: 'server', detail: String(e.message || e) }); }
+  if (!d || !d.ok) return json(200, { ok: false, error: (d && d.reason) || 'bad', minutes: d && d.minutes, left: d && d.left });
+  try { return json(200, { ok: true, hashed_token: await hissaPanelSession(env, d), slug: d.slug }); }
+  catch (e) { return json(500, { ok: false, error: 'server', detail: String(e.message || e) }); }
+}
+function hMask(p) { p = String(p || ''); return p.length > 5 ? '+' + p.slice(0, 3) + ' ••• ' + p.slice(-3) : '+' + p; }
+// POST /api/hissa/admin-wa/send|verify { slug, code? }   — كود على رقم الأستاذ المحفوظ
+// POST /api/hissa/admin-wa/own-send|own-verify { page_id, phone, code? } + Bearer — حفظ/تغيير الرقم
+async function hissaAdminWa(request, env, op) {
+  if (request.method !== 'POST') return json(405, { error: 'method' });
+  const b = await hBody(request) || {};
+  if (!waEnabled(env)) return json(403, { error: 'الدخول عبر واتساب متوقف حالياً' });
+  const ip = request.headers.get('CF-Connecting-IP') || '';
+  if (op === 'send' || op === 'verify') {
+    const slug = String(b.slug || '').trim().toLowerCase();
+    if (!HISSA_SLUG_RE.test(slug)) return json(400, { error: 'bad' });
+    let d; try { d = await hRpc(env, 'hissa_panel_wa', { p_slug: slug }); } catch (e) { return json(500, { error: 'server' }); }
+    if (!d || !d.ok) return json(200, { ok: false, error: 'ما في رقم واتساب محفوظ لهاللوحة — ادخل بكلمة المرور وضيف رقمك من الإعدادات' });
+    if (op === 'send') {
+      const r = await otpIssue(env, d.wa_phone, ip);
+      const j = await r.json();
+      return json(r.status, { ...j, phone: hMask(d.wa_phone) });
+    }
+    const code = String(b.code || '').replace(/\D/g, '');
+    if (code.length !== 6) return json(400, { error: 'أدخل الرمز المكوّن من ٦ أرقام' });
+    const chk = await otpCheck(env, d.wa_phone, code);
+    if (chk.resp) return chk.resp;
+    await sbPatch(env, `phone_otps?id=eq.${chk.otp.id}`, { used_at: new Date().toISOString() });
+    try { return json(200, { ok: true, hashed_token: await hissaPanelSession(env, d), slug: d.slug }); }
+    catch (e) { return json(500, { ok: false, error: String(e.message || e) }); }
+  }
+  // حفظ الرقم: لازم يكون صاحب الصفحة / حساب اللوحة
+  const pid = String(b.page_id || '');
+  if (!HISSA_UUID_RE.test(pid)) return json(400, { error: 'bad_page' });
+  const own = await hRpcUser(env, request, 'hissa_panel_info', { p_page: pid });
+  if (own.error || !own.data) return json(403, { error: 'forbidden' });
+  if (op === 'own-remove') { await hRpc(env, 'hissa_panel_set_wa', { p_page: pid, p_phone: '' }); return json(200, { ok: true }); }
+  const phone = normPhone(b.phone);
+  if (!validPhone(phone)) return json(400, { error: 'رقم الهاتف غير صحيح' });
+  if (op === 'own-send') return otpIssue(env, phone, ip);
+  if (op === 'own-verify') {
+    const code = String(b.code || '').replace(/\D/g, '');
+    if (code.length !== 6) return json(400, { error: 'أدخل الرمز المكوّن من ٦ أرقام' });
+    const chk = await otpCheck(env, phone, code);
+    if (chk.resp) return chk.resp;
+    await sbPatch(env, `phone_otps?id=eq.${chk.otp.id}`, { used_at: new Date().toISOString() });
+    await hRpc(env, 'hissa_panel_set_wa', { p_page: pid, p_phone: phone });
+    return json(200, { ok: true, phone });
+  }
+  return json(400, { error: 'bad_op' });
+}
+
+// ---------- التلميذ: دخول / تغيير الرقم بكود واتساب ----------
+// POST /api/hissa/wa/config
+// POST /api/hissa/wa/send   { slug, phone, purpose: 'login' | 'phone', token? }
+// POST /api/hissa/wa/verify { slug, phone, code, purpose, token?, label? }
+async function hissaWa(request, env, op) {
+  if (op === 'config') return json(200, { enabled: waEnabled(env) });
+  if (request.method !== 'POST') return json(405, { error: 'method' });
+  if (!waEnabled(env)) return json(403, { error: 'الدخول عبر واتساب متوقف حالياً' });
+  const b = await hBody(request) || {};
+  const slug = String(b.slug || '').trim().toLowerCase();
+  if (!HISSA_SLUG_RE.test(slug)) return json(400, { error: 'bad' });
+  const phone = normPhone(b.phone);
+  if (!validPhone(phone)) return json(400, { error: 'رقم الهاتف غير صحيح' });
+  const purpose = b.purpose === 'phone' ? 'phone' : 'login';
+  const pg = (await sbGet(env, `hissa_pages?slug=eq.${encodeURIComponent(slug)}&select=id&limit=1`).catch(() => []))[0];
+  if (!pg) return json(404, { error: 'not_found' });
+  const st = (await sbGet(env, `hissa_students?page_id=eq.${pg.id}&phone=eq.${phone}&select=id&limit=1`).catch(() => []))[0];
+  if (purpose === 'login' && !st) return json(404, { error: 'هذا الرقم غير مسجّل — اعمل حساب جديد أولاً' });
+  if (purpose === 'phone') {
+    if (!/^[0-9a-f]{48}$/.test(String(b.token || ''))) return json(401, { error: 'session' });
+    if (st) return json(409, { error: 'هذا الرقم مسجّل لحساب آخر' });
+  }
+  if (op === 'send') return otpIssue(env, phone, request.headers.get('CF-Connecting-IP') || '');
+  if (op !== 'verify') return json(400, { error: 'bad_op' });
+  const code = String(b.code || '').replace(/\D/g, '');
+  if (code.length !== 6) return json(400, { error: 'أدخل الرمز المكوّن من ٦ أرقام' });
+  const chk = await otpCheck(env, phone, code);
+  if (chk.resp) return chk.resp;
+  await sbPatch(env, `phone_otps?id=eq.${chk.otp.id}`, { used_at: new Date().toISOString() });
+  try {
+    if (purpose === 'login') {
+      const r = await hRpc(env, 'hissa_wa_login', { p_slug: slug, p_phone: phone, p_label: String(b.label || '').slice(0, 80) });
+      return json(200, r);
+    }
+    const r = await hRpc(env, 'hissa_wa_set_phone', { p_token: b.token, p_phone: phone });
+    return json(200, r);
+  } catch (e) { return json(500, { ok: false, error: String(e.message || e).slice(0, 150) }); }
+}
+
+// ---------- التحقق بخطوتين (TOTP — Google Authenticator وأمثالو) ----------
+const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+function b32enc(bytes) {
+  let bits = 0, val = 0, out = '';
+  for (const x of bytes) { val = (val << 8) | x; bits += 8; while (bits >= 5) { out += B32[(val >>> (bits - 5)) & 31]; bits -= 5; } }
+  if (bits > 0) out += B32[(val << (5 - bits)) & 31];
+  return out;
+}
+function b32dec(s) {
+  s = String(s || '').toUpperCase().replace(/[^A-Z2-7]/g, '');
+  let bits = 0, val = 0; const out = [];
+  for (const ch of s) { val = (val << 5) | B32.indexOf(ch); bits += 5; if (bits >= 8) { out.push((val >>> (bits - 8)) & 255); bits -= 8; } }
+  return new Uint8Array(out);
+}
+async function totpAt(secret, counter) {
+  const key = await crypto.subtle.importKey('raw', b32dec(secret), { name: 'HMAC', hash: 'SHA-1' }, false, ['sign']);
+  const buf = new ArrayBuffer(8); const dv = new DataView(buf);
+  dv.setUint32(0, Math.floor(counter / 4294967296)); dv.setUint32(4, counter >>> 0);
+  const h = new Uint8Array(await crypto.subtle.sign('HMAC', key, buf));
+  const o = h[h.length - 1] & 15;
+  const n = ((h[o] & 127) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3];
+  return String(n % 1000000).padStart(6, '0');
+}
+async function totpOk(secret, code) {
+  code = String(code || '').replace(/\D/g, '');
+  if (!secret || code.length !== 6) return false;
+  const c = Math.floor(Date.now() / 30000);
+  for (const d of [0, -1, 1]) if (hEq(await totpAt(secret, c + d), code)) return true;
+  return false;
+}
+// POST /api/hissa/2fa/login   { ticket, code }  → { ok, token }
+// POST /api/hissa/2fa/setup   { token }         → { secret, uri }
+// POST /api/hissa/2fa/enable  { token, code }
+// POST /api/hissa/2fa/disable { token, code }
+async function hissaTotp(request, env, op) {
+  if (request.method !== 'POST') return json(405, { error: 'method' });
+  const b = await hBody(request) || {};
+  try {
+    if (op === 'login') {
+      const t = await hRpc(env, 'hissa_2fa_ticket', { p_ticket: String(b.ticket || '') });
+      if (!t || !t.ok) return json(200, { ok: false, error: 'expired' });
+      if (!await totpOk(t.secret, b.code)) return json(200, { ok: false, error: 'bad_code' });
+      return json(200, await hRpc(env, 'hissa_2fa_ticket_finish', { p_ticket: String(b.ticket || '') }));
+    }
+    if (!/^[0-9a-f]{48}$/.test(String(b.token || ''))) return json(401, { ok: false, error: 'session' });
+    const g = await hRpc(env, 'hissa_2fa_get', { p_token: b.token });
+    if (!g || !g.ok) return json(200, { ok: false, error: (g && g.reason) || 'session' });
+    if (op === 'setup') {
+      if (g.on) return json(200, { ok: false, error: 'already_on' });
+      const secret = b32enc(crypto.getRandomValues(new Uint8Array(20)));
+      await hRpc(env, 'hissa_2fa_set', { p_token: b.token, p_op: 'pending', p_secret: secret });
+      const host = new URL(request.url).host;
+      const label = encodeURIComponent(host + ':' + (g.code || g.phone));
+      return json(200, { ok: true, secret, uri: `otpauth://totp/${label}?secret=${secret}&issuer=${encodeURIComponent(host)}&digits=6&period=30` });
+    }
+    if (op === 'enable') {
+      if (!g.pending || !await totpOk(g.pending, b.code)) return json(200, { ok: false, error: 'bad_code' });
+      await hRpc(env, 'hissa_2fa_set', { p_token: b.token, p_op: 'enable' });
+      return json(200, { ok: true });
+    }
+    if (op === 'disable') {
+      if (!g.on || !await totpOk(g.secret, b.code)) return json(200, { ok: false, error: 'bad_code' });
+      await hRpc(env, 'hissa_2fa_set', { p_token: b.token, p_op: 'disable' });
+      return json(200, { ok: true });
+    }
+  } catch (e) { return json(500, { ok: false, error: String(e.message || e).slice(0, 150) }); }
+  return json(400, { ok: false, error: 'bad_op' });
+}
+
+// ---------- الصفحات ----------
+async function hissaPublicData(env, slug) {
+  try { return await hRpc(env, 'hissa_public', { p_slug: slug }); } catch (e) { return null; }
+}
+async function serveHissa(env, url, slug, onDomain) {
+  const res = await env.ASSETS.fetch(new URL('/hissa.html', url.origin));
+  let html = await res.text();
+  const d = await hissaPublicData(env, slug);
+  const pg = (d && d.page) || {};
+  const title = pg.title || slug;
+  const icon = pg.avatar_url ? imgPath(pg.avatar_url) : '';
+  const boot = { slug, domain: !!onDomain, data: d };
+  const safe = JSON.stringify(boot).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+  const pwa = JSON.stringify({ name: String(title).slice(0, 45), icon: icon && icon.startsWith('/img/') ? icon + '?w=512' : '' }).replace(/</g, '\\u003c');
+  const head = [
+    `<title>${attrEsc(title)}</title>`,
+    `<meta name="description" content="${attrEsc(String(pg.subtitle || pg.bio || '').slice(0, 160))}">`,
+    `<meta property="og:title" content="${attrEsc(title)}">`,
+    icon ? `<meta property="og:image" content="${attrEsc(icon.startsWith('/') ? url.origin + icon + (icon.startsWith('/img/') ? '?w=640' : '') : icon)}">` : '',
+    icon && icon.startsWith('/img/') ? `<link rel="icon" href="${attrEsc(icon)}?w=160"><link rel="apple-touch-icon" href="${attrEsc(icon)}?w=240">` : '',
+    `<meta name="theme-color" content="${attrEsc(/^#[0-9a-f]{6}$/i.test(pg.color || '') ? pg.color : '#4f46e5')}">`,
+    `<script>window.HISSA=${safe};window.LA_PWA=${pwa};</script>`
+  ].join('\n');
+  html = html.replace('<!--H-HEAD-->', () => head);
+  return new Response(html, { status: d && (d.ok || d.reason !== 'not_found') ? 200 : 404, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+}
+async function serveHissaAdmin(env, url, slug, onDomain) {
+  const res = await env.ASSETS.fetch(new URL('/hissa-admin.html', url.origin));
+  let html = await res.text();
+  html = html.replace('<head>', '<head><script>window.HISSA_PANEL=' + JSON.stringify({ slug, domain: !!onDomain }) + ';</script>');
+  return new Response(html, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+}
+
+// ---------- دومين خاص ----------
+const hissaDomCache = new Map();
+async function resolveHissaDomain(env, ctx, host) {
+  const c = hissaDomCache.get(host);
+  if (c && c.exp > Date.now()) return c.v;
+  let row;
+  try { row = (await sbGet(env, `hissa_domains?domain=eq.${encodeURIComponent(host)}&select=id,page_id,status,hissa_pages(slug)&limit=1`))[0]; }
+  catch (e) { return c ? c.v : null; }
+  const v = row && row.hissa_pages && row.hissa_pages.slug ? { slug: row.hissa_pages.slug, pid: row.page_id } : null;
+  if (row && row.status !== 'active' && ctx && ctx.waitUntil)
+    ctx.waitUntil(sbPatch(env, `hissa_domains?id=eq.${row.id}`, { status: 'active', verified_at: new Date().toISOString() }));
+  hissaDomCache.set(host, { v, exp: Date.now() + (v ? 300000 : 60000) });
+  return v;
+}
+async function serveHissaOnDomain(request, env, url, hd) {
+  if (url.pathname === '/__hissa_ping') return new Response('ok', { headers: { 'x-hissa-page': hd.pid, 'Cache-Control': 'no-store' } });
+  if (url.pathname === '/robots.txt') return new Response('User-agent: *\nAllow: /\n', { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+  if (/\.[a-z0-9]{2,5}$/i.test(url.pathname)) {
+    const asset = await env.ASSETS.fetch(request);
+    if (asset.status !== 404) return withCache(asset, url.pathname);
+    return new Response('Not found', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+  }
+  if (/^\/admin\/?$/.test(url.pathname)) return await serveHissaAdmin(env, url, hd.slug, true);
+  if ((url.pathname.replace(/\/+$/, '') || '/') !== '/') return Response.redirect('https://' + url.hostname + '/', 301);
+  if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method not allowed', { status: 405 });
+  return await serveHissa(env, url, hd.slug, true);
+}
+// POST /api/hissa/domain { page_id, action: get|add|refresh|remove, domain? }
+async function hissaDomain(request, env) {
+  if (request.method !== 'POST') return json(405, { ok: false, error: 'method not allowed' });
+  const body = await hBody(request);
+  if (!body) return json(400, { ok: false, error: 'bad_json' });
+  const pid = String(body.page_id || '');
+  if (!HISSA_UUID_RE.test(pid)) return json(400, { ok: false, error: 'bad_page' });
+  const own = await hRpcUser(env, request, 'hissa_panel_info', { p_page: pid });
+  if (own.error || !own.data) return json(403, { ok: false, error: 'forbidden' });
+  const page = (await sbGet(env, `hissa_pages?id=eq.${pid}&select=id,slug&limit=1`))[0];
+  if (!page) return json(404, { ok: false, error: 'not_found' });
+
+  const cfOn = !!(env.CF_API_TOKEN && env.CF_ZONE_ID);
+  const target = env.STORE_CNAME_TARGET || 'stores.libanapps.com';
+  const existing = (await sbGet(env, `hissa_domains?page_id=eq.${pid}&select=*&limit=1`))[0];
+  const out = (row, extra) => json(200, { ok: true, domain: row || null, cname_target: target, cf: cfOn, ...(extra || {}) });
+  const forget = (d) => { if (d) hissaDomCache.delete(d); };
+  const action = body.action || 'get';
+  if (action === 'get') return out(existing);
+  if (action === 'add') {
+    if (existing) return json(400, { ok: false, error: 'dom_exists' });
+    const domain = normalizeDomain(body.domain);
+    if (!domain) return json(400, { ok: false, error: 'dom_bad' });
+    if (isPlatformHost(domain, env)) return json(400, { ok: false, error: 'dom_reserved' });
+    const q = `?domain=eq.${encodeURIComponent(domain)}&select=id&limit=1`;
+    const taken = await Promise.all(['hissa_domains', 'link_domains', 'store_domains', 'motor_domains'].map(t => sbGet(env, t + q).catch(() => [])));
+    if (taken.some(x => x.length)) return json(400, { ok: false, error: 'dom_taken' });
+    let info = { cname_target: target };
+    let cfId = null, mapped = { status: 'pending', cf_status: '', ssl_status: '' };
+    if (cfOn) {
+      const r = await cfEnsureHostname(env, domain);
+      if (r.error) return json(400, { ok: false, error: 'dom_cf', detail: r.error });
+      cfId = r.res.id; mapped = mapCf(r.res);
+      const ov = r.res.ownership_verification;
+      if (ov && ov.name) { info.txt_name = ov.name; info.txt_value = ov.value; }
+      info = await ensureAltHostname(env, domain, info);
+      info = await ensureCustomerZone(env, domain, info);
+    }
+    const ins = await fetch(`${env.SUPABASE_URL}/rest/v1/hissa_domains`, {
+      method: 'POST', headers: { ...sbHeaders(env), 'Content-Type': 'application/json', Prefer: 'return=representation' },
+      body: JSON.stringify({ page_id: pid, domain, cf_hostname_id: cfId, info, ...mapped })
+    });
+    if (!ins.ok) {
+      if (cfOn && cfId) await cfApi(env, 'DELETE', `/custom_hostnames/${cfId}`);
+      if (cfOn && info.alt_hostname_id) await cfApi(env, 'DELETE', `/custom_hostnames/${info.alt_hostname_id}`);
+      await dropCustomerZone(env, info);
+      return json(500, { ok: false, error: 'dom_save', detail: (await ins.text()).slice(0, 120) });
+    }
+    forget(domain);
+    return out((await ins.json())[0]);
+  }
+  if (!existing) return json(404, { ok: false, error: 'dom_none' });
+  if (action === 'refresh') {
+    let upd = {};
+    if (cfOn && existing.cf_hostname_id) {
+      const j = await cfApi(env, 'GET', `/custom_hostnames/${existing.cf_hostname_id}`);
+      if (!j.success) return json(400, { ok: false, error: 'dom_cf', detail: cfError(j) });
+      upd = mapCf(j.result);
+      const ov = j.result.ownership_verification, info = { ...(existing.info || {}) };
+      if (ov && ov.name) { info.txt_name = ov.name; info.txt_value = ov.value; }
+      const vr = (j.result.ssl && j.result.ssl.validation_errors) || j.result.verification_errors || [];
+      info.errors = vr.map(x => (x && x.message) || String(x)).slice(0, 3);
+      const info0 = await ensureAltHostname(env, existing.domain, info);
+      upd.info = await refreshCustomerZone(env, existing.domain, info0, upd.status === 'active' && (!info0.alt_domain || info0.alt_error || info0.alt_status === 'active'));
+    }
+    let live = false;
+    try {
+      const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 6000);
+      const r = await fetch('https://' + existing.domain + '/__hissa_ping', { signal: ac.signal, redirect: 'manual' });
+      clearTimeout(tm);
+      live = r.headers.get('x-hissa-page') === pid;
+    } catch (e) {}
+    if (live) upd.status = 'active';
+    upd.verified_at = (upd.status || existing.status) === 'active' ? (existing.verified_at || new Date().toISOString()) : null;
+    await sbPatch(env, `hissa_domains?id=eq.${existing.id}`, upd);
+    forget(existing.domain);
+    return out({ ...existing, ...upd }, { live });
+  }
+  if (action === 'remove') {
+    if (cfOn && existing.cf_hostname_id) await cfApi(env, 'DELETE', `/custom_hostnames/${existing.cf_hostname_id}`);
+    const altId = existing.info && existing.info.alt_hostname_id;
+    if (cfOn && altId) await cfApi(env, 'DELETE', `/custom_hostnames/${altId}`);
+    await dropCustomerZone(env, existing.info);
+    await fetch(`${env.SUPABASE_URL}/rest/v1/hissa_domains?id=eq.${existing.id}`, { method: 'DELETE', headers: sbHeaders(env) });
+    forget(existing.domain);
+    if (existing.info && existing.info.alt_domain) forget(existing.info.alt_domain);
+    return out(null);
+  }
+  return json(400, { ok: false, error: 'bad_op' });
+}
+
+// موجّه مسارات /api/hissa/*
+async function hissaApi(request, env, url) {
+  const p = url.pathname;
+  if (p.startsWith('/api/hissa/m/')) return hissaMediaGet(request, env, p.slice('/api/hissa/m/'.length));
+  if (p === '/api/hissa/sign') return hissaSignApi(request, env);
+  if (p === '/api/hissa/whish/notification') return hissaWhish(request, env, 'notification');
+  if (p === '/api/hissa/whish/ping') return hissaWhish(request, env, 'ping');
+  if (p === '/api/hissa/login') return hissaLogin(request, env);
+  if (p === '/api/hissa/domain') return hissaDomain(request, env);
+  let m = p.match(/^\/api\/hissa\/admin-wa\/(send|verify|own-send|own-verify|own-remove)$/);
+  if (m) return hissaAdminWa(request, env, m[1]);
+  m = p.match(/^\/api\/hissa\/wa\/(config|send|verify)$/);
+  if (m) return hissaWa(request, env, m[1]);
+  m = p.match(/^\/api\/hissa\/2fa\/(login|setup|enable|disable)$/);
+  if (m) return hissaTotp(request, env, m[1]);
+  return json(404, { error: 'not found' });
+}
+
 // ---------- أي صفحة نعرض لأي مسار ----------
 function pageFor(pathname) {
   var p = pathname.replace(/\/+$/, '') || '/';
@@ -4996,6 +5560,9 @@ function pageFor(pathname) {
   if (p === '/portal-link') return '/link-admin.html';
   if (/^\/portal-link\/[^/]+\/admin\/?$/.test(p)) return '/link-admin.html';
   // برنامج النوادي: صفحة التلاميذ / لوحة الإدارة / شاشة الباب
+  // «حصّة»: صفحة التعريف + لوحة الأستاذ من حساب LibanApps (/h/<slug> و /h/<slug>/admin بيخدمهم serveHissa)
+  if (p === '/hissa-info') return '/product-hissa.html';
+  if (p === '/portal-hissa') return '/hissa-admin.html';
   if (p === '/portal-club') return '/club-admin.html';
   if (/^\/portal-club\/[^/]+\/admin\/?$/.test(p)) return '/club-admin.html';
   if (/^\/portal-club\/[^/]+\/door\/?$/.test(p))  return '/club-door.html';
@@ -5042,6 +5609,11 @@ const RL_RULES = [
   [/^\/api\/app\/img-(fetch|search)$/, 'img', 60],
   [/^\/api\/store\/import-image$/, 'imp', 60],
   [/^\/api\/link\/hit$/, 'lhit', 120],
+  [/^\/api\/hissa\/(login|2fa\/login)$/, 'hlog', 12],
+  [/^\/api\/hissa\/(wa|admin-wa)\/(send|own-send)$/, 'otp', 10],
+  [/^\/api\/hissa\/(wa|admin-wa)\/(verify|own-verify)$/, 'auth', 20],
+  [/^\/api\/hissa\/sign$/, 'hsign', 240],
+  [/^\/api\/hissa\/domain$/, 'hdom', 30],
   [/^\/api\/link\/domain$/, 'ldom', 30],
   [/^\/api\/link\/login$/, 'llog', 12],
   [/^\/api\/link\/maps$/, 'lmap', 30],
@@ -5135,6 +5707,12 @@ const LA_WORKER = {
           { src: '/assets/logo/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
         ]
       };
+      // «حصّة»: أيقونة الأستاذ (صورة من المخزن العام hissa-pub عبر /img/) واسم التطبيق متل ما هو
+      const ic = (url.searchParams.get('i') || '').replace(/\?.*$/, '');
+      if (/^\/img\/hissa-pub\/[A-Za-z0-9._\/-]{3,200}$/.test(ic) && ic.indexOf('..') < 0) {
+        m.short_name = name.slice(0, 24);
+        m.icons.unshift({ src: ic + '?w=192', sizes: '192x192', purpose: 'any' }, { src: ic + '?w=512', sizes: '512x512', purpose: 'any' });
+      }
       return new Response(JSON.stringify(m), { headers: { 'Content-Type': 'application/manifest+json; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } });
     }
 
@@ -5153,6 +5731,8 @@ const LA_WORKER = {
       try {
         // النسخة المحلية (LibanApps Local) بتسأل: شو بصمة آخر نسخة من صفحات البرنامجين؟
         // «وصلة»: عدّ النقرات
+        // «حصّة»: الملفات المحمية، Whish Auto، الدخول بواتساب، التحقق بخطوتين، الدومين
+        if (url.pathname.startsWith('/api/hissa/')) return await hissaApi(request, env, url);
         if (url.pathname === '/api/link/hit') return await linkHit(request, env);
         if (url.pathname === '/api/link/domain') return await linkDomain(request, env);
         if (url.pathname === '/api/link/login') return await linkLogin(request, env);
@@ -5401,6 +5981,9 @@ const LA_WORKER = {
       // دومين خاص بصفحة «وصلة»
       const ldm = await resolveLinkDomain(env, ctx, host);
       if (ldm) return await serveLinkOnDomain(request, env, url, ldm, ctx);
+      // دومين خاص بصفحة «حصّة»
+      const hdm = await resolveHissaDomain(env, ctx, host);
+      if (hdm) return await serveHissaOnDomain(request, env, url, hdm);
       let slug = await resolveDomain(env, ctx, host);
       if (slug === undefined) return new Response('Temporary error, try again', { status: 503, headers: { 'Retry-After': '120', 'Cache-Control': 'no-store' } });
       // www وبدون www بيشتغلوا مع بعض: لو واحد منهم بس مسجّل بنخدم التاني لنفس المتجر،
@@ -5414,7 +5997,8 @@ const LA_WORKER = {
         // النسخة التانية (www / بدون www) لدومين مولّد أو «وصلة» → 301 للدومين المسجّل
         const mdAlt = await resolveMotorDomain(env, null, altHost);
         const ldAlt = !mdAlt && await resolveLinkDomain(env, null, altHost);
-        if ((mdAlt || ldAlt) && (request.method === 'GET' || request.method === 'HEAD')) {
+        const hdAlt = !mdAlt && !ldAlt && await resolveHissaDomain(env, null, altHost);
+        if ((mdAlt || ldAlt || hdAlt) && (request.method === 'GET' || request.method === 'HEAD')) {
           return Response.redirect('https://' + altHost + url.pathname + url.search, 301);
         }
         return new Response('This domain is not connected to any store.', {
@@ -5450,6 +6034,14 @@ const LA_WORKER = {
       }
       return await serveStore(env, url, slug, primary, ctx);
     }
+
+    // 1.55) «حصّة»: /h/<slug> صفحة التلاميذ — /h/<slug>/admin لوحة الأستاذ — /portal-hissa/<slug>[/admin] بيتحوّل
+    const hsa = url.pathname.match(/^\/h\/([a-z0-9-]{2,31})\/admin\/?$/i);
+    if (hsa) return await serveHissaAdmin(env, url, hsa[1].toLowerCase(), false);
+    const hsm = url.pathname.match(/^\/h\/([a-z0-9-]{2,31})\/?$/i);
+    if (hsm && (request.method === 'GET' || request.method === 'HEAD')) return await serveHissa(env, url, hsm[1].toLowerCase(), false);
+    const hsp = url.pathname.match(/^\/portal-hissa\/([a-z0-9-]{2,31})(\/admin)?\/?$/i);
+    if (hsp) return Response.redirect(url.origin + '/h/' + hsp[1].toLowerCase() + (hsp[2] || '') + url.search, 301);
 
     // 1.6) «وصلة»: /l/<slug> (والرابط القديم /portal-link/<slug> بيتحوّل عليه)
     const lka = url.pathname.match(/^\/l\/([a-z0-9-]{2,31})\/admin\/?$/i);

@@ -1714,7 +1714,7 @@ window.dbMsg=function(m){ var M={
     return 'other';
   }
   var KIND_ART={home:'receipt',trade:'receipt',menus:'menu',industrial:'cut',store:'store',club:'club',motor:'meter'};
-  var KIND_HREF={trade:'/trade-info',menus:'/menus',industrial:'/industrial',store:'/store-info',club:'/club-info',motor:'/motor-info',link:'/link-info'};
+  var KIND_HREF={trade:'/trade-info',menus:'/menus',industrial:'/industrial',store:'/store-info',club:'/club-info',motor:'/motor-info',link:'/link-info',hissa:'/hissa-info'};
 
   function el(tag,cls,html){ var e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; e.setAttribute('data-dt',''); return e; }
   var ICON_MENU='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
@@ -2676,6 +2676,7 @@ function laWaForce(sb, opts){
       club:['#5B3BA8','#ECE6F8','<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>'],
       motor:['#8A6A00','#F4EDD2','<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>'],
       link:['#A2264F','#F6E1E8','<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>'],
+      hissa:['#4F46E5','#E8E7FB','<path d="M22 10 12 5 2 10l10 5 10-5z"/><path d="M6 12v5c3 2 9 2 12 0v-5"/>'],
       chat:['#128C4A','#DDF3E6','<path d="M21 12a8 8 0 0 1-11.6 7.1L4 21l1.9-5.4A8 8 0 1 1 21 12z"/>']};
     function btn(href,label,primary){ return '<a class="btn '+(primary?'btn-p':'btn-g')+' sm" href="'+href+'" target="_blank" rel="noopener">'+label+'</a>'; }
     function cred(user,pw,where){ return '<div class="sub-note sub-cred"><span class="full"><b style="direction:inherit">بيانات الدخول الأولى</b></span>'+
@@ -2693,6 +2694,10 @@ function laWaForce(sb, opts){
       else if(p.product==='store'){ if(p.slug) acts=btn('/portal-store/'+esc(p.slug)+'/admin','لوحة التحكم',true)+btn('/portal-store/'+esc(p.slug),'عرض متجرك'); else notes='<div class="sub-note">رابط المتجر غير محدد — تواصل معنا.</div>'; }
       else if(p.product==='motor'){ if(p.slug){ acts=btn('/portal-motor/'+esc(p.slug),'افتح البرنامج',true); notes=cred()+'<div class="sub-note sub-cred"><span class="full"><b style="direction:inherit">رابط الجباة والموظفين والزبائن</b></span><b class="full">libanapps.com/portal-motor/'+esc(p.slug)+'</b><span class="full">أضف حساباتهم من داخل البرنامج.</span></div>'; } else notes='<div class="sub-note">رابط البرنامج غير محدد — تواصل معنا.</div>'; }
       else if(p.product==='chat'){ acts=btn('/chat','افتح المحادثات',true)+'<a class="btn btn-g sm" href="#waChatCard" data-gochat="1">رمز الإعداد والتطبيق</a>'; }
+      else if(p.product==='hissa'){ if(p.slug){ acts=btn('/h/'+esc(p.slug)+'/admin','لوحة الأستاذ',true)+btn('/h/'+esc(p.slug),'صفحة التلاميذ');
+          notes='<div class="sub-note sub-cred"><span class="full"><b style="direction:inherit">دخول لوحة الأستاذ من أي جهاز</b></span>'+
+            '<span>الرابط</span><b>libanapps.com/h/'+esc(p.slug)+'/admin</b><span>اسم المستخدم</span><b>admin</b><span>كلمة المرور</span><b>0000 (إذا ما غيّرتها)</b></div>'; }
+        else notes='<div class="sub-note">رابط الصفحة غير محدد — تواصل معنا.</div>'; }
       else if(p.product==='link'){ if(p.slug){ acts=btn('/portal-link/'+esc(p.slug)+'/admin','لوحة تحكم صفحتك',true)+btn('/l/'+esc(p.slug),'عرض صفحتك');
           notes='<div class="sub-note sub-cred lk-cred" data-lkslug="'+esc(p.slug)+'"><span class="full"><b style="direction:inherit">دخول لوحة التحكم من أي جهاز</b></span>'+
             '<span>الرابط</span><b>libanapps.com/l/'+esc(p.slug)+'/admin</b><span>اسم المستخدم</span><b>admin</b><span>كلمة المرور</span><b class="lk-pw">0000</b></div>'; }
@@ -2806,7 +2811,7 @@ function laWaForce(sb, opts){
     var lic=(await sb.rpc('my_licenses')).data||[];
     var have={}; lic.forEach(function(x){ have[x.product]=1; });
 
-    var PROD=[['menu','منيو المطاعم'],['alum','محاسبة الصناعيين'],['trade','محاسبة التجارة'],['store','متجر إلكتروني'],['club','إدارة النوادي'],['motor','اشتراكات المولّدات'],['link','وصلة — صفحة روابط']];
+    var PROD=[['menu','منيو المطاعم'],['alum','محاسبة الصناعيين'],['trade','محاسبة التجارة'],['store','متجر إلكتروني'],['club','إدارة النوادي'],['motor','اشتراكات المولّدات'],['link','وصلة — صفحة روابط'],['hissa','حصّة — منصّة الدروس']];
     // المولّدات: التجربة تظهر فقط بعد ما تتفعّل باقتها للبيع من /super
     var open=PROD.filter(function(p){ return !have[p[0]] && (p[0]!=='motor' || (PLANS||[]).some(function(x){ return x.product_code==='motor'; })); });
     if(!open.length){ $('#trialBox').classList.add('hidden'); return; }
@@ -2822,10 +2827,12 @@ function laWaForce(sb, opts){
   $('#trialList').addEventListener('click',async function(e){
     var b=e.target.closest('[data-trial]'); if(!b) return;
     var prod=b.dataset.trial, slug='', biz='';
-    if(prod==='menu' || prod==='alum' || prod==='trade' || prod==='store' || prod==='club' || prod==='motor' || prod==='link'){
+    if(prod==='menu' || prod==='alum' || prod==='trade' || prod==='store' || prod==='club' || prod==='motor' || prod==='link' || prod==='hissa'){
       var needsFactoryWording=(prod==='alum'||prod==='trade'||prod==='store');
-      var claim=''; try{ claim=(prod==='link'&&localStorage.getItem('la_link_claim'))||''; }catch(e){}
-      slug=prompt(prod==='link'
+      var claim=''; try{ claim=(prod==='link'&&localStorage.getItem('la_link_claim'))||(prod==='hissa'&&localStorage.getItem('la_hissa_claim'))||''; }catch(e){}
+      slug=prompt(prod==='hissa'
+        ? 'اختر رابط صفحتك (بالإنجليزية ودون مسافات)\n\nمثال: mrali\nسيصبح: libanapps.com/h/mrali'
+        : prod==='link'
         ? 'اختر اسم صفحتك (بالإنجليزية ودون مسافات)\n\nمثال: myname\nسيصبح: libanapps.com/l/myname'
         : prod==='motor'
         ? 'اختر رابط برنامج المولّد (بالإنجليزية ودون مسافات)\n\nمثال: mygenerator\nسيصبح: libanapps.com/portal-motor/mygenerator'
@@ -2841,10 +2848,12 @@ function laWaForce(sb, opts){
       if(slug===null) return;
       slug=slug.toLowerCase().replace(/[^a-z0-9-]/g,'');
       if(slug.length<2){ alert('الرابط قصير'); return; }
-      biz=prompt(prod==='link'?'الاسم الظاهر في الصفحة (اسمك أو اسم نشاطك):':prod==='motor'?'اسم المولّد / المؤسسة:':prod==='club'?'اسم النادي:':prod==='store'?'اسم المتجر:':(needsFactoryWording?'اسم المحل/المصنع بالعربية:':'اسم المطعم بالعربية:'),'')||slug;
+      biz=prompt(prod==='hissa'?'اسمك كما يظهر للتلاميذ (مثلاً: الأستاذ علي — رياضيات):':prod==='link'?'الاسم الظاهر في الصفحة (اسمك أو اسم نشاطك):':prod==='motor'?'اسم المولّد / المؤسسة:':prod==='club'?'اسم النادي:':prod==='store'?'اسم المتجر:':(needsFactoryWording?'اسم المحل/المصنع بالعربية:':'اسم المطعم بالعربية:'),'')||slug;
     }
     b.disabled=true; b.textContent='جارٍ التفعيل…';
-    var r= prod==='link'
+    var r= prod==='hissa'
+      ? await sb.rpc('start_hissa_trial',{p_slug:slug,p_biz:biz})
+      : prod==='link'
       ? await sb.rpc('start_link_trial',{p_slug:slug,p_biz:biz})
       : prod==='motor'
       ? await sb.rpc('start_motor_trial',{p_slug:slug,p_biz:biz})
@@ -2862,8 +2871,9 @@ function laWaForce(sb, opts){
       alert(dbMsg(r.data.reason)||'لم تنجح التجربة');
       b.disabled=false; b.textContent='ابدأ التجربة'; return;
     }
-    alertBox('فُعِّلت تجربتك المجانية لمدة '+((prod==='store'||prod==='club'||prod==='motor'||prod==='link')?(r.data.days||TRIAL_DAYS):TRIAL_DAYS)+' أيام ✓ '+
-      (prod==='link' && r.data.slug ? 'صفحتك جاهزة على libanapps.com/l/'+esc(r.data.slug)+' — أضف روابطك من «لوحة تحكم صفحتك»\nدخول اللوحة: libanapps.com/l/'+esc(r.data.slug)+'/admin\nاسم المستخدم: admin — كلمة المرور: 0000'
+    alertBox('فُعِّلت تجربتك المجانية لمدة '+((prod==='store'||prod==='club'||prod==='motor'||prod==='link'||prod==='hissa')?(r.data.days||TRIAL_DAYS):TRIAL_DAYS)+' أيام ✓ '+
+      (prod==='hissa' && r.data.slug ? 'صفحتك جاهزة على libanapps.com/h/'+esc(r.data.slug)+' — أضف دروسك وباقاتك من «لوحة الأستاذ»\nدخول اللوحة: libanapps.com/h/'+esc(r.data.slug)+'/admin\nاسم المستخدم: admin — كلمة المرور: 0000'
+       : prod==='link' && r.data.slug ? 'صفحتك جاهزة على libanapps.com/l/'+esc(r.data.slug)+' — أضف روابطك من «لوحة تحكم صفحتك»\nدخول اللوحة: libanapps.com/l/'+esc(r.data.slug)+'/admin\nاسم المستخدم: admin — كلمة المرور: 0000'
        : prod==='motor' && r.data.slug ? 'برنامج المولّد جاهز على libanapps.com/portal-motor/'+esc(r.data.slug)
        : prod==='club' && r.data.slug ? 'لوحة ناديك جاهزة على libanapps.com/portal-club/'+esc(r.data.slug)+'/admin'
        : prod==='menu' ? 'المنيو جاهز على libanapps.com/'+esc(r.data.slug)
@@ -2877,7 +2887,7 @@ function laWaForce(sb, opts){
   async function loadPlans(){
     var r=await sb.from('plans').select('*').eq('is_active',true).order('product_code').order('sort');
     PLANS=r.data||[];
-    var NAMES={chat:'LibanApps Chat',menu:'منيو المطاعم',alum:'محاسبة الصناعيين',trade:'محاسبة التجارة',store:'متجر إلكتروني',club:'إدارة النوادي',motor:'اشتراكات المولّدات',link:'وصلة — صفحة روابط'};
+    var NAMES={chat:'LibanApps Chat',menu:'منيو المطاعم',alum:'محاسبة الصناعيين',trade:'محاسبة التجارة',store:'متجر إلكتروني',club:'إدارة النوادي',motor:'اشتراكات المولّدات',link:'وصلة — صفحة روابط',hissa:'حصّة — منصّة الدروس'};
     var SHOW=PLANS.filter(function(p){ return !(window.OWNED||{})[p.product_code]; });
     if(!SHOW.length){ $('#planList').innerHTML='<div class="sub-empty" style="grid-column:1/-1">أنت مشترك في جميع البرامج المتاحة. لتجديد اشتراك، افتح «اشتراكاتي».</div>'; return; }
     $('#planList').innerHTML=SHOW.map(function(p){
@@ -2930,7 +2940,7 @@ function laWaForce(sb, opts){
     if(!PICK) return;
     $('#mTitle').textContent=PICK.name_ar;
     $('#mSub').textContent='المبلغ: '+PICK.price_usd+' $ · '+(PICK.days>3650?'شراء مرة واحدة — بلا تجديد':'المدة: '+PICK.days+' يومًا');
-    var needsSlug=(PICK.product_code==='menu'||PICK.product_code==='alum'||PICK.product_code==='trade'||PICK.product_code==='store'||PICK.product_code==='club'||PICK.product_code==='motor'||PICK.product_code==='link');
+    var needsSlug=(PICK.product_code==='menu'||PICK.product_code==='alum'||PICK.product_code==='trade'||PICK.product_code==='store'||PICK.product_code==='club'||PICK.product_code==='motor'||PICK.product_code==='link'||PICK.product_code==='hissa');
     $('#mSlug').classList.toggle('hidden', !needsSlug);
     if(PICK.product_code==='alum'){
       $('#mSlugLbl').textContent='رابط محلك/مصنعك';
@@ -2942,6 +2952,12 @@ function laWaForce(sb, opts){
       $('#slug').placeholder='mygenerator';
       $('#mBizLbl').textContent='اسم المولّد / المؤسسة';
       $('#slugPrev').textContent='libanapps.com/portal-motor/…';
+    }else if(PICK.product_code==='hissa'){
+      $('#mSlugLbl').textContent='رابط صفحتك';
+      $('#slug').placeholder='mrali';
+      try{ if(!$('#slug').value) $('#slug').value=localStorage.getItem('la_hissa_claim')||''; }catch(e){}
+      $('#mBizLbl').textContent='اسمك كما يظهر للتلاميذ';
+      $('#slugPrev').textContent='libanapps.com/h/'+($('#slug').value||'…');
     }else if(PICK.product_code==='link'){
       $('#mSlugLbl').textContent='اسم صفحتك';
       $('#slug').placeholder='myname';
@@ -2980,6 +2996,7 @@ function laWaForce(sb, opts){
       : (PICK && PICK.product_code==='store') ? 'libanapps.com/portal-store/'
       : (PICK && PICK.product_code==='club') ? 'libanapps.com/portal-club/'
       : (PICK && PICK.product_code==='link') ? 'libanapps.com/l/'
+      : (PICK && PICK.product_code==='hissa') ? 'libanapps.com/h/'
       : (PICK && PICK.product_code==='motor') ? 'libanapps.com/portal-motor/' : 'libanapps.com/';
     $('#slugPrev').textContent=prefix+(this.value||'…');
   });
@@ -2987,12 +3004,12 @@ function laWaForce(sb, opts){
   $('#payBtn').addEventListener('click',async function(){
     if(!PICK) return;
     var slug='', biz='';
-    if((PICK.product_code==='menu'||PICK.product_code==='alum'||PICK.product_code==='trade'||PICK.product_code==='store'||PICK.product_code==='club'||PICK.product_code==='motor'||PICK.product_code==='link') && !RENEW){
+    if((PICK.product_code==='menu'||PICK.product_code==='alum'||PICK.product_code==='trade'||PICK.product_code==='store'||PICK.product_code==='club'||PICK.product_code==='motor'||PICK.product_code==='link'||PICK.product_code==='hissa') && !RENEW){
       slug=$('#slug').value.trim(); biz=$('#bizName').value.trim();
       if(slug.length<2) return msg('اكتب الرابط بالإنجليزية',false);
       if(!biz) return msg('أدخل الاسم',false);
-      if(PICK.product_code==='store'||PICK.product_code==='club'||PICK.product_code==='motor'||PICK.product_code==='link'){
-        var av=await sb.rpc(PICK.product_code==='link'?'link_slug_available':PICK.product_code==='club'?'club_slug_available':PICK.product_code==='motor'?'motor_slug_available':'store_slug_available',{p_slug:slug});
+      if(PICK.product_code==='store'||PICK.product_code==='club'||PICK.product_code==='motor'||PICK.product_code==='link'||PICK.product_code==='hissa'){
+        var av=await sb.rpc(PICK.product_code==='hissa'?'hissa_slug_available':PICK.product_code==='link'?'link_slug_available':PICK.product_code==='club'?'club_slug_available':PICK.product_code==='motor'?'motor_slug_available':'store_slug_available',{p_slug:slug});
         if(av.error) return msg(String(av.error.message||av.error),false);
         if(!av.data) return msg('هذا الرابط محجوز أو غير صالح — اختر رابطًا آخر (أحرف إنجليزية وأرقام وشَرطة)',false);
       }
