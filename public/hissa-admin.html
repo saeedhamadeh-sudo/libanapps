@@ -47,7 +47,10 @@ svg.i{width:17px;height:17px;flex:none;stroke:currentColor;fill:none;stroke-widt
 .side .bot{margin-top:18px;border-top:1px solid #1e293b;padding-top:12px;display:grid;gap:6px}
 .side .bot a,.side .bot button{color:#cbd5e1;text-decoration:none;font-weight:700;font-size:13px;background:transparent;border:0;cursor:pointer;text-align:start;padding:6px 10px;border-radius:8px}
 .side .bot a:hover,.side .bot button:hover{background:#1e293b}
-.content{padding:18px;min-width:0;max-width:100%;overflow-wrap:anywhere}
+.content{padding:18px;min-width:0;max-width:100%}
+.pk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
+.pk{border:1px solid var(--line);border-radius:14px;padding:14px;background:#fff;display:flex;flex-direction:column;gap:6px}
+.pk .pr{font-size:22px;font-weight:800}.pk .pr small{font-size:13px;color:var(--ink2);font-weight:700}
 .btn.wrap{white-space:normal;text-align:center;line-height:1.4}
 .ttl{display:flex;align-items:center;gap:10px;margin-bottom:14px}.ttl h2{margin:0;font-size:20px}
 .banner{display:flex;gap:10px;align-items:center;border-radius:12px;padding:10px 14px;margin-bottom:14px;font-weight:700;flex-wrap:wrap}
@@ -90,6 +93,7 @@ svg.i{width:17px;height:17px;flex:none;stroke:currentColor;fill:none;stroke-widt
   .side.open{transform:none;visibility:visible}.mtop{display:flex;align-items:center;gap:10px;background:#0f172a;color:#fff;padding:10px 14px;position:sticky;top:0;z-index:30}
   .mtop button{border:0;background:#1e293b;color:#fff;border-radius:9px;padding:6px 10px;cursor:pointer}
   .content{padding:12px}.g2,.g3{grid-template-columns:1fr}
+  .tb th,.tb td{white-space:nowrap}
 }
 </style>
 </head>
@@ -1739,8 +1743,12 @@ function paintPkgs(){
   var h='<div class="ttl"><h2>الباقات والأسعار</h2><div class="sp"></div><button class="btn sm" type="button" id="pkNew">+ باقة</button></div>'+
     '<p class="muted small" style="margin-top:-6px">إنت بتحدد سعر ومدة كل باقة وشو بتشمل. التلميذ بيدفع على Whish وبيتفعّل اشتراكه لحالو.</p>';
   if(!PKGS.length) h+='<div class="card muted">ما في باقات. أضف باقة حتى يقدر التلاميذ يشتركوا.</div>';
-  else h+='<div class="card tbw"><table class="tb"><tr><th>الباقة</th><th>السعر</th><th>المدة</th><th>بتشمل</th><th>الحالة</th><th></th></tr>'+
-    PKGS.map(function(p){ return '<tr><td><b>'+esc(p.name)+'</b>'+(p.description?'<div class="muted small">'+esc(p.description)+'</div>':'')+'</td><td>'+money(p.price)+'</td><td>'+esc(PERIOD[p.period])+'</td><td>'+esc(incTxt(p))+'</td><td>'+(p.is_active?'<span class="tag ok">ظاهرة</span>':'<span class="tag grey">مخفية</span>')+'</td><td><button class="btn g sm" type="button" data-pk="'+p.id+'">تعديل</button></td></tr>'; }).join('')+'</table></div>';
+  else h+='<div class="pk-grid">'+PKGS.map(function(p){
+      return '<div class="pk"><div class="row"><b style="font-size:16px">'+esc(p.name)+'</b><div class="sp"></div>'+(p.is_active?'<span class="tag ok">ظاهرة</span>':'<span class="tag grey">مخفية</span>')+'</div>'+
+        '<div class="pr">'+money(p.price)+' <small>/ '+esc(PERIOD[p.period])+'</small></div>'+
+        '<div class="small" style="color:var(--pd);font-weight:700">'+esc(incTxt(p))+'</div>'+
+        (p.description?'<div class="muted small" style="white-space:pre-line">'+esc(p.description)+'</div>':'')+
+        '<div class="sp"></div><button class="btn g sm" type="button" data-pk="'+p.id+'">تعديل</button></div>'; }).join('')+'</div>';
   $('[data-p=packages]').innerHTML=h;
   $('#pkNew').onclick=function(){ pkgEditor(null); };
 }
