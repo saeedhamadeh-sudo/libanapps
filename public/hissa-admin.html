@@ -11,7 +11,7 @@
 <style>
 :root{--p:#4f46e5;--pd:#3730a3;--ps:#eef2ff;--ink:#0f172a;--ink2:#475569;--mut:#94a3b8;--line:#e2e8f0;--bg:#f4f6fb;
   --ok:#15803d;--okbg:#dcfce7;--warn:#b45309;--warnbg:#fef3c7;--bad:#b91c1c;--badbg:#fee2e2;--sh:0 1px 2px rgba(15,23,42,.05),0 8px 24px -14px rgba(15,23,42,.2)}
-*{box-sizing:border-box}html,body{margin:0}
+*{box-sizing:border-box}html,body{margin:0;max-width:100%;overflow-x:hidden}
 body{font-family:'Cairo','Segoe UI',Tahoma,Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:14.5px;line-height:1.6;-webkit-font-smoothing:antialiased}
 a{color:var(--p)}.hidden{display:none!important}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -47,7 +47,8 @@ svg.i{width:17px;height:17px;flex:none;stroke:currentColor;fill:none;stroke-widt
 .side .bot{margin-top:18px;border-top:1px solid #1e293b;padding-top:12px;display:grid;gap:6px}
 .side .bot a,.side .bot button{color:#cbd5e1;text-decoration:none;font-weight:700;font-size:13px;background:transparent;border:0;cursor:pointer;text-align:start;padding:6px 10px;border-radius:8px}
 .side .bot a:hover,.side .bot button:hover{background:#1e293b}
-.content{padding:18px;min-width:0}
+.content{padding:18px;min-width:0;max-width:100%;overflow-wrap:anywhere}
+.btn.wrap{white-space:normal;text-align:center;line-height:1.4}
 .ttl{display:flex;align-items:center;gap:10px;margin-bottom:14px}.ttl h2{margin:0;font-size:20px}
 .banner{display:flex;gap:10px;align-items:center;border-radius:12px;padding:10px 14px;margin-bottom:14px;font-weight:700;flex-wrap:wrap}
 .banner.warn{background:var(--warnbg);color:var(--warn)}.banner.bad{background:var(--badbg);color:var(--bad)}.banner.info{background:var(--ps);color:var(--pd)}
@@ -83,9 +84,10 @@ svg.i{width:17px;height:17px;flex:none;stroke:currentColor;fill:none;stroke-widt
 .gate{max-width:440px;margin:12vh auto;text-align:center;background:#fff;border-radius:18px;box-shadow:var(--sh);padding:24px}
 .mtop{display:none}
 @media (max-width:860px){
-  .shell{grid-template-columns:1fr}.side{position:fixed;inset-block:0;inset-inline-start:0;width:250px;z-index:40;transform:translateX(105%);transition:transform .2s}
+  .shell{grid-template-columns:1fr}.side{position:fixed;inset-block:0;inset-inline-start:0;width:250px;z-index:40;transform:translateX(105%);transition:transform .2s,visibility .2s}
   html[dir=ltr] .side{transform:translateX(-105%)}
-  .side.open{transform:none}.mtop{display:flex;align-items:center;gap:10px;background:#0f172a;color:#fff;padding:10px 14px;position:sticky;top:0;z-index:30}
+  .side{visibility:hidden;box-shadow:0 0 40px rgba(0,0,0,.35)}
+  .side.open{transform:none;visibility:visible}.mtop{display:flex;align-items:center;gap:10px;background:#0f172a;color:#fff;padding:10px 14px;position:sticky;top:0;z-index:30}
   .mtop button{border:0;background:#1e293b;color:#fff;border-radius:9px;padding:6px 10px;cursor:pointer}
   .content{padding:12px}.g2,.g3{grid-template-columns:1fr}
 }
@@ -1463,6 +1465,7 @@ function go(tab){
 }
 $('#nav').addEventListener('click',function(e){ var b=e.target.closest('[data-tab]'); if(b) go(b.dataset.tab); });
 $('#menuBtn').addEventListener('click',function(){ $('#side').classList.toggle('open'); });
+document.addEventListener('click',function(e){ var sd=$('#side'); if(sd.classList.contains('open') && !e.target.closest('#side') && !e.target.closest('#menuBtn')) sd.classList.remove('open'); });
 document.addEventListener('click',function(e){
   var c=e.target.closest('[data-copy]'); if(!c) return;
   try{ navigator.clipboard.writeText(c.dataset.copy); var o=c.innerHTML; c.innerHTML='✓ نُسخ'; setTimeout(function(){ c.innerHTML=o; },900); }catch(x){}
@@ -1963,7 +1966,7 @@ function paintSettings(){
   '<div class="card"><h3>اشتراكك ببرنامج «حصّة»</h3>'+
     '<p style="margin:0 0 8px">'+(LIC.ok?(LIC.trial?'<span class="tag warn">تجربة مجانية</span>':'<span class="tag ok">فعّال</span>'):'<span class="tag bad">منتهي</span>')+' ينتهي: <b>'+(LIC.expires_at?fmtD(LIC.expires_at):'—')+'</b>'+(LIC.ok?' (باقي '+LIC.days_left+' يوم)':'')+'</p>'+
     '<div class="f"><label>كود التفعيل</label><div class="row"><span class="copyable" id="keyBox">•••• •••• •••• ••••</span><button class="btn o sm" type="button" id="keyShow">إظهار</button></div></div>'+
-    '<a class="btn" href="'+ACC+'">جدّد أو غيّر الباقة (شهر · 6 أشهر · سنة) — الدفع عبر Whish</a></div>';
+    '<a class="btn wrap" href="'+ACC+'">جدّد أو غيّر الباقة — الدفع عبر Whish</a><p class="muted small" style="margin:8px 0 0">شهر · 6 أشهر · سنة</p></div>';
   $('[data-p=settings]').innerHTML=h;
   $('#sLang').value=P.default_lang; $('#sCur').value=P.currency; $('#sMax').value=String(P.max_devices);
   $('#keyShow').onclick=function(){ var k=KEY&&KEY.key; var b=$('#keyBox'); if(!k){ b.textContent='—'; return; } b.textContent=k; b.dataset.copy=k; this.classList.add('hidden'); };
