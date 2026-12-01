@@ -2081,6 +2081,33 @@ async function motorInvQueue(env, SH, limit) {
   }
   await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/motor_inv_wa_finish`, { method: 'POST', headers: SH, body: JSON.stringify({ p_items: done }) }).catch(() => {});
 }
+// تذكير الدفع التلقائي (من يوم 10 بالشهر، 225 باليوم): بلا أسماء أشهر بالقالب الجديد، وبس للي رصيدن ≥ الحد الأدنى
+async function motorRemQueue(env, SH, limit) {
+  const r = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/motor_rem_wa_claim`, { method: 'POST', headers: SH, body: JSON.stringify({ p_limit: limit }) });
+  const list = r.ok ? await r.json().catch(() => []) : [];
+  if (!Array.isArray(list) || !list.length) return;
+  const done = [];
+  for (const d of list) {
+    const cur = d.currency || 'USD', dg = cur === 'LBP' ? 0 : 2;
+    const money = (v) => Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: dg, maximumFractionDigits: dg }) + ' ' + cur;
+    const tpl = d.tpl || 'payment_reminder';
+    let values;
+    if (tpl === 'payment_reminder') {
+      const names = (Array.isArray(d.periods) ? d.periods : []).map((p) => { const m = String(p).match(/^(\d{4})-(\d{2})$/); return m ? AR_MONTHS[Number(m[2]) - 1] + ' ' + m[1] : p; });
+      if (d.older) names.unshift('رصيد سابق');
+      values = { name: String(d.name || ''), count: String(d.count || names.length || 1), months: names.join(' و ') || '—', total: money(d.balance), generator: String(d.generator || '') };
+    } else values = { name: String(d.name || ''), total: money(d.balance), generator: String(d.generator || '') };
+    let ok = false;
+    try {
+      const s = await fetch('https://api.whatchimp.com/v1/messages', { method: 'POST',
+        headers: { Authorization: `Bearer ${d.key}`, 'Content-Type': 'application/json', 'Idempotency-Key': 'rem-' + d.cust_id + '-' + new Date().toISOString().slice(0, 7) },
+        body: JSON.stringify({ to: '+' + d.to, template: { name: tpl, language: 'ar', values } }) });
+      ok = s.ok;
+    } catch (e) {}
+    done.push({ site_id: d.site_id, cust_id: d.cust_id, qid: d.qid, ok });
+  }
+  await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/motor_rem_wa_finish`, { method: 'POST', headers: SH, body: JSON.stringify({ p_items: done }) }).catch(() => {});
+}
 // كل 15 دقيقة: الإيصالات يلي ما انبعتت (خلص الرصيد أو انقطع النت) بتنبعت لحالها أول ما يرجع رصيد الـ250
 async function motorPayQueueCron(env) {
   if (!env.SUPABASE_SERVICE_KEY) return;
@@ -2091,6 +2118,7 @@ async function motorPayQueueCron(env) {
   const list0 = r.ok ? await r.json().catch(() => []) : [];
   const list = Array.isArray(list0) ? list0 : [];
   if (list.length < 40) await motorInvQueue(env, SH, 40 - list.length);   // بعد الإيصالات: رسائل قيمة الفاتورة للأشهر المحدّد سعرها
+  if (list.length < 40) await motorRemQueue(env, SH, 20).catch(() => {});   // تذكير الدفع التلقائي (من 10 الشهر)
   if (!list.length) return;
   const done = [];
   for (const d of list) {
