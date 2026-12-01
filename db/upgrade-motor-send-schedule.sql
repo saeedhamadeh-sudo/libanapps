@@ -67,7 +67,7 @@ begin
     d := replace(d, 'per text := to_char(public._motor_today(), ''YYYY-MM''); di jsonb;', 'per text := to_char(public._motor_today(), ''YYYY-MM''); di jsonb; m integer; sent24 integer; sf timestamptz;');
     d := replace(d, 's.wa_rem_min, s.wc_rem_tpl from public.motor_sites s', 's.wa_rem_min, s.wc_rem_tpl, s.wa_rem_daily, s.wa_rem_from from public.motor_sites s');
     d := replace(d, E'               and extract(day from today) between s.wa_rem_day and s.wa_rem_day + 4\n               and (now() at time zone ''Asia/Beirut'')::time between s.wa_inv_from and s.wa_inv_to loop',
-      E'               and now() >= public._motor_rem_send_from(s.id) and now() < public._motor_rem_send_from(s.id) + interval ''7 days''\n               and (now() at time zone ''Asia/Beirut'')::time between s.wa_rem_from and s.wa_inv_to loop\n    select count(*) into sent24 from public.motor_customers x where x.site_id = st.id and x.reminded_at > now() - interval ''24 hours'';\n    m := 0;');
+      E'               and now() >= public._motor_rem_send_from(s.id) and now() < public._motor_rem_send_from(s.id) + interval ''3 days''\n               and (now() at time zone ''Asia/Beirut'')::time between s.wa_rem_from and s.wa_inv_to loop\n    select count(*) into sent24 from public.motor_customers x where x.site_id = st.id and x.reminded_at > now() - interval ''24 hours'';\n    m := 0;');
     d := replace(d, E'      exit when n >= p_limit;\n      num := public._motor_wa_num(r.mobile_cc, r.mobile);\n      if num = '''' then update public.motor_customers',
       E'      exit when n >= p_limit or sent24 + m >= coalesce(st.wa_rem_daily, 225);\n      num := public._motor_wa_num(r.mobile_cc, r.mobile);\n      if num = '''' then update public.motor_customers');
     d := replace(d, E'      n := n + 1;\n    end loop;', E'      n := n + 1; m := m + 1;\n    end loop;');
@@ -128,3 +128,12 @@ begin
 end $$;
 revoke all on function public.motor_send_schedule_set(text,text,text,int,text,int) from public;
 grant execute on function public.motor_send_schedule_set(text,text,text,int,text,int) to anon, authenticated;
+
+-- التذكير: خلال 3 أيام من يوم البدء (225 × 3 بيكفّي كل الزبائن)
+do $$
+declare d text;
+begin
+  select pg_get_functiondef('public.motor_rem_wa_claim(integer)'::regprocedure) into d;
+  d := replace(d, 'public._motor_rem_send_from(s.id) + interval ''7 days''', 'public._motor_rem_send_from(s.id) + interval ''3 days''');
+  execute d;
+end $$;
