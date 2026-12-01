@@ -3626,7 +3626,7 @@ VIEWS.bills=async function(main){
   $$('[data-mpset]',main).forEach(function(b){ b.addEventListener('click',function(){ askMonthPrice(b.dataset.mpset,function(){ VIEWS.bills(main); }); }); });
   $('#bbatch',main).addEventListener('click',function(){
     if(unpriced.length&&!rows.some(function(r){ return r.customer.mobile&&r.inv._ok; })){ askMonthPrice(unpriced[0],function(){ VIEWS.bills(main); }); return; }
-    var list=flt().filter(function(r){ return r.customer.mobile&&r.inv._ok&&!needOk(r)&&n2(r.inv.amount)>=n2(SITE&&SITE.wa_inv_min)&&n2(r.due&&r.due.balance!=null?r.due.balance:r.customer.balance)>=n2(SITE&&SITE.wa_inv_min); });   // تحت الحد الأدنى: ما بتنبعت
+    var list=flt().filter(function(r){ return r.customer.mobile&&r.inv._ok&&!needOk(r)&&n2(r.inv.amount)>=n2(SITE&&SITE.wa_inv_min); });   // تحت الحد الأدنى: ما بتنبعت
     if(!list.length) return toast(t(CONF?'bconf_none_send':'wa_none'),'e');
     waBatch($('#bbar',main),list,async function(r){
       try{ if(wcOn()){ var a2=wcBillArgs({c:r.customer,inv:r.inv,bal:r.due&&r.due.balance!=null?r.due.balance:r.customer.balance}); await wcSend(r.customer.mobile_cc,r.customer.mobile,a2[0],a2[1]); } else await waSendAuto(waNum(r.customer.mobile_cc,r.customer.mobile),waTag(dueText(r))); }catch(e){ return {name:r.customer.name,err:waErr(e)}; }

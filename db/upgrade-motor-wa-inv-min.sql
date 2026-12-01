@@ -14,15 +14,3 @@ begin
   end if;
 end $$;
 
--- كمان: ما بتنبعت إذا رصيد الزبون الحالي تحت الحد الأدنى
-do $$
-declare d text;
-begin
-  select pg_get_functiondef('public.motor_inv_wa_claim(integer)'::regprocedure) into d;
-  if position('c.balance >= coalesce(st.wa_inv_min' in d) = 0 then
-    d := replace(d, E'              and i.amount >= coalesce(st.wa_inv_min, 0)\n',
-                    E'              and i.amount >= coalesce(st.wa_inv_min, 0) and c.balance >= coalesce(st.wa_inv_min, 0)\n');
-    if position('c.balance >= coalesce(st.wa_inv_min' in d) = 0 then raise exception 'patch'; end if;
-    execute d;
-  end if;
-end $$;
