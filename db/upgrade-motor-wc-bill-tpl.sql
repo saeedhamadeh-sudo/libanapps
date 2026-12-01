@@ -12,3 +12,15 @@ begin
   end if;
 end $$;
 -- بعد موافقة ميتا: update motor_sites set wc_bill_tpl = 'bill_notice_v2' where slug = 'ainwzien-motor';
+
+-- v3: سعر الكيلو واط تحت قراءة العداد
+do $$
+declare d text;
+begin
+  select pg_get_functiondef('public.motor_inv_wa_claim(integer)'::regprocedure) into d;
+  if position('''kwh_price''' in d) = 0 then
+    d := replace(d, '''tpl'', st.wc_bill_tpl,', '''tpl'', st.wc_bill_tpl, ''kwh_price'', r.kwh_price,');
+    if position('''kwh_price''' in d) = 0 then raise exception 'patch'; end if;
+    execute d;
+  end if;
+end $$;

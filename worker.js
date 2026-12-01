@@ -2069,6 +2069,7 @@ async function motorInvQueue(env, SH, limit) {
       prev: isM ? num(d.prev) : '—', cur: isM ? num(d.cur) : '—', amount: money(d.amount), balance: money(d.balance) };
     const tpl = d.tpl || 'bill_notice';
     if (tpl !== 'bill_notice') values.prev_balance = money(Math.round((Number(d.balance || 0) - Number(d.amount || 0)) * 100) / 100);   // القالب الجديد: الرصيد السابق
+    if (/^bill_notice_v[3-9]/.test(tpl)) values.kwh_price = isM ? money(d.kwh_price) : '—';   // v3: سعر الكيلو واط
     let ok = false;
     try {
       const s = await fetch('https://api.whatchimp.com/v1/messages', { method: 'POST',
