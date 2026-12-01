@@ -96,3 +96,35 @@ begin
 end $$;
 revoke all on function public.motor_send_schedule_set(text,text,text,text,int) from public;
 grant execute on function public.motor_send_schedule_set(text,text,text,text,int) to anon, authenticated;
+
+-- نسخة نهائية: يوم بالشهر + ساعة (بيتكرر كل شهر)، بلا تاريخ كامل
+alter table public.motor_sites add column if not exists wa_inv_day int not null default 1;
+update public.motor_sites set wa_inv_start = null, wa_rem_start = null;
+create or replace function public._motor_inv_send_from(p_site uuid, p_per text)
+returns timestamptz language sql stable security definer set search_path = public as $$
+  select ((public._motor_bill_from(p_per) + (least(greatest(s.wa_inv_day,1),28) - 1)) + s.wa_inv_from) at time zone 'Asia/Beirut'
+  from public.motor_sites s where s.id = p_site;
+$$;
+create or replace function public._motor_rem_send_from(p_site uuid)
+returns timestamptz language sql stable security definer set search_path = public as $$
+  select (date_trunc('month', public._motor_today())::date + (least(greatest(s.wa_rem_day,1),28) - 1) + s.wa_rem_from) at time zone 'Asia/Beirut'
+  from public.motor_sites s where s.id = p_site;
+$$;
+drop function if exists public.motor_send_schedule_set(text,text,text,text,int);
+create or replace function public.motor_send_schedule_set(p_slug text, p_token text, p_kind text, p_day int, p_time text, p_daily int)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare w jsonb; sid uuid; tm time;
+begin
+  w := public._motor_main(p_slug, p_token); sid := (w->>'site_id')::uuid;
+  if p_daily is null or p_daily < 1 or p_daily > 5000 then perform public._motor_err('bad_amount'); end if;
+  if p_day is null or p_day < 1 or p_day > 28 then perform public._motor_err('bad_day'); end if;
+  tm := coalesce(nullif(p_time,'')::time, '07:00');
+  if p_kind = 'inv' then
+    update public.motor_sites set wa_inv_day = p_day, wa_inv_from = tm, wa_inv_daily = p_daily where id = sid;
+  elsif p_kind = 'rem' then
+    update public.motor_sites set wa_rem_day = p_day, wa_rem_from = tm, wa_rem_daily = p_daily where id = sid;
+  else perform public._motor_err('bad_data'); end if;
+  return jsonb_build_object('ok', true);
+end $$;
+revoke all on function public.motor_send_schedule_set(text,text,text,int,text,int) from public;
+grant execute on function public.motor_send_schedule_set(text,text,text,int,text,int) to anon, authenticated;

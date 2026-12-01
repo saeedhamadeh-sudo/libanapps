@@ -2129,10 +2129,11 @@ var D={
  bopen_cust:['صفحة الزبون والفواتير السابقة','Customer page & past bills','Fiche client'],
  sc_inv_t:['جدولة إرسال قيمة الفاتورة','Bill messages schedule','Planification des factures'],
  sc_rem_t:['جدولة تذكير الدفع','Payment reminder schedule','Planification des rappels'],
- sc_start:['تاريخ ووقت البدء (توقيت لبنان)','Start date & time (Lebanon)','Début (heure du Liban)'],
+ sc_day:['يوم الشهر','Day of month','Jour du mois'],
+ sc_time:['الساعة (توقيت لبنان)','Time (Lebanon)','Heure (Liban)'],
  sc_daily:['الكمية اليومية','Per day','Par jour'],
- sc_inv_h:['يبدأ الإرسال التلقائي من هذا الوقت ويكمل كل يوم من نفس الساعة حتى 8 مساءً بالكمية المحددة. إذا تُرك فارغاً: 1 من الشهر الساعة 7:00.','Auto-sending starts then and continues daily from the same hour until 8 pm. Empty: the 1st at 7:00.','Démarre à cette heure puis chaque jour jusqu’à 20h. Vide : le 1er à 7h00.'],
- sc_rem_h:['التذكير التلقائي (للرصيد 5$ وأكثر) يبدأ من هذا الوقت ويكمل كل يوم بالكمية المحددة لمدة 7 أيام. إذا تُرك فارغاً: 10 من الشهر الساعة 7:00.','Auto reminders (balance ≥ 5$) start then and continue daily for 7 days. Empty: the 10th at 7:00.','Rappels auto (solde ≥ 5$) pendant 7 jours. Vide : le 10 à 7h00.'],
+ sc_inv_h:['يتكرر كل شهر: يبدأ الإرسال التلقائي بهذا اليوم وهذه الساعة، ويكمل كل يوم من نفس الساعة حتى 8 مساءً بالكمية المحددة إلى أن تُرسل كل الفواتير.','Monthly: auto-sending starts on this day and time, then continues daily from the same hour until 8 pm until all bills are sent.','Chaque mois : début ce jour à cette heure, puis chaque jour jusqu’à l’envoi complet.'],
+ sc_rem_h:['يتكرر كل شهر: التذكير التلقائي (للرصيد 5$ وأكثر) يبدأ بهذا اليوم وهذه الساعة، ويكمل كل يوم بالكمية المحددة لمدة 7 أيام إلى أن يصل الجميع.','Monthly: auto reminders (balance ≥ 5$) start on this day and time and continue daily for up to 7 days.','Chaque mois : rappels auto (solde ≥ 5$) pendant 7 jours.'],
  mr_btn:['تبديل عداد','Replace meter','Changer le compteur'],
  mr_old:['آخر قراءة للعداد القديم','Last reading of old meter','Dernier relevé (ancien)'],
  mr_new:['قراءة العداد الجديد','New meter reading','Relevé du nouveau compteur'],
@@ -2947,15 +2948,17 @@ var MOB_ROWS=null, MOB_PAINT=null;
 /* جدولة الإرسال التلقائي (المدير الأساسي): تاريخ/وقت البدء بتوقيت بيروت + الكمية اليومية */
 function beirutLocal(iso){ if(!iso) return ''; try{ var p=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Beirut',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).formatToParts(new Date(iso)), g={}; p.forEach(function(x){ g[x.type]=x.value; }); return g.year+'-'+g.month+'-'+g.day+'T'+(g.hour==='24'?'00':g.hour)+':'+g.minute; }catch(e){ return ''; } }
 function schedCard(kind){ if(!(ME&&ME.is_main)) return '';
-  var st=kind==='inv'?SITE.wa_inv_start:SITE.wa_rem_start, dl=kind==='inv'?SITE.wa_inv_daily:SITE.wa_rem_daily;
+  var day=kind==='inv'?(SITE.wa_inv_day||1):(SITE.wa_rem_day||10), tm=String((kind==='inv'?SITE.wa_inv_from:SITE.wa_rem_from)||'07:00').slice(0,5), dl=kind==='inv'?SITE.wa_inv_daily:SITE.wa_rem_daily;
+  var opts=''; for(var k=1;k<=28;k++) opts+='<option value="'+k+'"'+(k===+day?' selected':'')+'>'+k+'</option>';
   return '<div class="card" data-sched="'+kind+'"><b>⏰ '+esc(t(kind==='inv'?'sc_inv_t':'sc_rem_t'))+'</b>'+
-    '<div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:8px"><div style="flex:1 1 220px"><label>'+esc(t('sc_start'))+'</label><input type="datetime-local" data-ss="start" value="'+esc(beirutLocal(st))+'"></div>'+
-    '<div style="flex:0 1 160px"><label>'+esc(t('sc_daily'))+'</label><input type="number" min="1" max="5000" data-ss="daily" value="'+esc(dl||225)+'"></div>'+
+    '<div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:8px"><div style="flex:0 1 130px"><label>'+esc(t('sc_day'))+'</label><select data-ss="day">'+opts+'</select></div>'+
+    '<div style="flex:0 1 150px"><label>'+esc(t('sc_time'))+'</label><input type="time" data-ss="time" value="'+esc(tm)+'"></div>'+
+    '<div style="flex:0 1 150px"><label>'+esc(t('sc_daily'))+'</label><input type="number" min="1" max="5000" data-ss="daily" value="'+esc(dl||225)+'"></div>'+
     '<button class="btn" data-ss="save">💾 '+esc(t('save'))+'</button></div><div class="muted" style="font-size:12px;margin-top:6px">'+esc(t(kind==='inv'?'sc_inv_h':'sc_rem_h'))+'</div></div>'; }
 document.addEventListener('click',async function(e){ var b=e.target.closest('[data-ss=save]'); if(!b) return; var box=b.closest('[data-sched]'), kind=box.dataset.sched;
-  var stv=box.querySelector('[data-ss=start]').value, dv=parseInt(box.querySelector('[data-ss=daily]').value,10);
+  var dy=parseInt(box.querySelector('[data-ss=day]').value,10), tv=box.querySelector('[data-ss=time]').value||'07:00', dv=parseInt(box.querySelector('[data-ss=daily]').value,10);
   if(!(dv>=1)) return toast(t('e_bad_amount'),'e');
-  busy(b,true); try{ await call('motor_send_schedule_set',{p_kind:kind,p_start:stv||null,p_daily:dv}); var me=await call('motor_me'); SITE=me.site; toast(t('saved'),'s'); }catch(err){ toast(errText(err),'e'); } busy(b,false); });
+  busy(b,true); try{ await call('motor_send_schedule_set',{p_kind:kind,p_day:dy,p_time:tv,p_daily:dv}); var me=await call('motor_me'); SITE=me.site; toast(t('saved'),'s'); }catch(err){ toast(errText(err),'e'); } busy(b,false); });
 /* «إصدار جميع الفواتير» — المدير الأساسي، بعد ما يخلص أخذ العدادات */
 document.addEventListener('click',async function(e){ var b=e.target.closest('[data-issue]'); if(!b||b.disabled) return; e.preventDefault(); e.stopPropagation();
   var per=b.dataset.issue;
