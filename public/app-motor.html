@@ -2127,6 +2127,18 @@ var D={
  bmsg:['الرسالة التي ستُرسل','Message to be sent','Message envoyé'],
  bmsg_to:['إلى','To','À'],
  bopen_cust:['صفحة الزبون والفواتير السابقة','Customer page & past bills','Fiche client'],
+ sc_inv_t:['جدولة إرسال قيمة الفاتورة','Bill messages schedule','Planification des factures'],
+ sc_rem_t:['جدولة تذكير الدفع','Payment reminder schedule','Planification des rappels'],
+ sc_start:['تاريخ ووقت البدء (توقيت لبنان)','Start date & time (Lebanon)','Début (heure du Liban)'],
+ sc_daily:['الكمية اليومية','Per day','Par jour'],
+ sc_inv_h:['يبدأ الإرسال التلقائي من هذا الوقت ويكمل كل يوم من نفس الساعة حتى 8 مساءً بالكمية المحددة. إذا تُرك فارغاً: 1 من الشهر الساعة 7:00.','Auto-sending starts then and continues daily from the same hour until 8 pm. Empty: the 1st at 7:00.','Démarre à cette heure puis chaque jour jusqu’à 20h. Vide : le 1er à 7h00.'],
+ sc_rem_h:['التذكير التلقائي (للرصيد 5$ وأكثر) يبدأ من هذا الوقت ويكمل كل يوم بالكمية المحددة لمدة 7 أيام. إذا تُرك فارغاً: 10 من الشهر الساعة 7:00.','Auto reminders (balance ≥ 5$) start then and continue daily for 7 days. Empty: the 10th at 7:00.','Rappels auto (solde ≥ 5$) pendant 7 jours. Vide : le 10 à 7h00.'],
+ mr_btn:['تبديل عداد','Replace meter','Changer le compteur'],
+ mr_old:['آخر قراءة للعداد القديم','Last reading of old meter','Dernier relevé (ancien)'],
+ mr_new:['قراءة العداد الجديد','New meter reading','Relevé du nouveau compteur'],
+ mr_no:['رقم العداد الجديد (اختياري)','New meter number (optional)','N° du nouveau compteur (facultatif)'],
+ mr_hint:['يُسجّل في كشف الحساب سطر «تم تركيب عداد جديد» دون تغيير الرصيد، والقراءة القادمة تُحسب من قيمة العداد الجديد. إن لم تُؤخذ قراءة العداد القديم هذا الشهر، خذها أولاً.','Adds a “New meter installed” line to the statement without changing the balance; the next reading starts from the new meter value. Take the old meter’s reading first if not done this month.','Ajoute une ligne « nouveau compteur » sans changer le solde.'],
+ mr_done:['تم تسجيل تركيب العداد الجديد','New meter recorded','Nouveau compteur enregistré'],
  iss_btn:['إصدار جميع الفواتير','Issue all bills','Émettre toutes les factures'],
  iss_q:['إصدار كل فواتير {m} الآن على سعر الشهر؟\nتُضاف على أرصدة الزبائن فوراً، ورسائل قيمة الفاتورة تُرسل تلقائياً ابتداءً من {d} الساعة 7:00 صباحاً.','Issue all {m} bills now at the month price?\nBalances update now; bill messages go out automatically from {d} at 7:00.','Émettre toutes les factures de {m} maintenant ?\nEnvoi automatique à partir du {d} à 7h00.'],
  iss_done:['صدرت {n} فاتورة — الإرسال يبدأ {d} الساعة 7:00','{n} bills issued — sending starts {d} at 7:00','{n} factures émises — envoi le {d} à 7h00'],
@@ -2932,6 +2944,18 @@ document.addEventListener('click',function(e){ var b=e.target.closest('[data-mob
   if(!c) c=CUST.filter(function(x){ return x.id===id; })[0]; if(!c) return;
   mobEdit(c,function(){ (MOB_ROWS||[]).forEach(function(r){ var x=r.customer||r; if(x&&x.id===id){ x.mobile=c.mobile; x.mobile_cc=c.mobile_cc; } }); if(MOB_PAINT) MOB_PAINT(); }); },true);
 var MOB_ROWS=null, MOB_PAINT=null;
+/* جدولة الإرسال التلقائي (المدير الأساسي): تاريخ/وقت البدء بتوقيت بيروت + الكمية اليومية */
+function beirutLocal(iso){ if(!iso) return ''; try{ var p=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Beirut',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).formatToParts(new Date(iso)), g={}; p.forEach(function(x){ g[x.type]=x.value; }); return g.year+'-'+g.month+'-'+g.day+'T'+(g.hour==='24'?'00':g.hour)+':'+g.minute; }catch(e){ return ''; } }
+function schedCard(kind){ if(!(ME&&ME.is_main)) return '';
+  var st=kind==='inv'?SITE.wa_inv_start:SITE.wa_rem_start, dl=kind==='inv'?SITE.wa_inv_daily:SITE.wa_rem_daily;
+  return '<div class="card" data-sched="'+kind+'"><b>⏰ '+esc(t(kind==='inv'?'sc_inv_t':'sc_rem_t'))+'</b>'+
+    '<div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:8px"><div style="flex:1 1 220px"><label>'+esc(t('sc_start'))+'</label><input type="datetime-local" data-ss="start" value="'+esc(beirutLocal(st))+'"></div>'+
+    '<div style="flex:0 1 160px"><label>'+esc(t('sc_daily'))+'</label><input type="number" min="1" max="5000" data-ss="daily" value="'+esc(dl||225)+'"></div>'+
+    '<button class="btn" data-ss="save">💾 '+esc(t('save'))+'</button></div><div class="muted" style="font-size:12px;margin-top:6px">'+esc(t(kind==='inv'?'sc_inv_h':'sc_rem_h'))+'</div></div>'; }
+document.addEventListener('click',async function(e){ var b=e.target.closest('[data-ss=save]'); if(!b) return; var box=b.closest('[data-sched]'), kind=box.dataset.sched;
+  var stv=box.querySelector('[data-ss=start]').value, dv=parseInt(box.querySelector('[data-ss=daily]').value,10);
+  if(!(dv>=1)) return toast(t('e_bad_amount'),'e');
+  busy(b,true); try{ await call('motor_send_schedule_set',{p_kind:kind,p_start:stv||null,p_daily:dv}); var me=await call('motor_me'); SITE=me.site; toast(t('saved'),'s'); }catch(err){ toast(errText(err),'e'); } busy(b,false); });
 /* «إصدار جميع الفواتير» — المدير الأساسي، بعد ما يخلص أخذ العدادات */
 document.addEventListener('click',async function(e){ var b=e.target.closest('[data-issue]'); if(!b||b.disabled) return; e.preventDefault(); e.stopPropagation();
   var per=b.dataset.issue;
@@ -3448,7 +3472,7 @@ VIEWS.unpaid=async function(main){
   var areasU={}; d.rows.forEach(function(r){ if(r.area) areasU[r.area]=1; }); if(RF.upArea&&!areasU[RF.upArea]) RF.upArea='';
   var allRows=d.rows.filter(function(r){ return !RF.upArea||r.area===RF.upArea; }), rows=allRows; function small(r){ return n2(r.balance)<=RM_MIN+0.004; }
   var tot=0; rows.forEach(function(r){ tot+=n2(r.due); });
-  main.innerHTML='<div class="card"><p class="muted" style="margin:0">'+esc(t('up_hint'))+'</p></div>'+
+  main.innerHTML='<div class="card"><p class="muted" style="margin:0">'+esc(t('up_hint'))+'</p></div>'+schedCard('rem')+
     '<div class="toolbar"><label>'+esc(t('up_cycle'))+'</label><input type="month" id="upp" value="'+esc(d.period)+'" style="flex:0 1 170px">'+
     '<label>'+esc(t('up_min'))+'</label><select id="upm" style="flex:0 1 130px">'+[1,2,3,4,6].map(function(n){ return '<option value="'+n+'"'+(RF.upMin==n?' selected':'')+'>'+esc(t('up_min_opt',{n:n}))+'</option>'; }).join('')+'</select>'+
     '<select id="upar" style="flex:0 1 170px"><option value="">'+esc(t('area'))+': '+esc(t('all'))+'</option>'+Object.keys(areasU).sort().map(function(a){ return '<option'+(RF.upArea===a?' selected':'')+'>'+esc(a)+'</option>'; }).join('')+'</select>'+
@@ -3571,7 +3595,7 @@ VIEWS.bills=async function(main){
   function needOk(r){ return CONF&&r.inv&&!r.inv.price_fixed&&(r.inv.kind==='meter'||r.inv.kind==='fixed')&&!r.inv.wa_ok; }
   rows.sort(function(a,b){ return dk(a)-dk(b)||String(a.at).localeCompare(String(b.at)); });
   var GC={'1':0,'2':0,'3':0}; rows.forEach(function(r){ GC[grp(r)]++; });
-  main.innerHTML='<div class="card"><p class="muted" style="margin:0">'+esc(t('bills_hint'))+'</p></div>'+
+  main.innerHTML='<div class="card"><p class="muted" style="margin:0">'+esc(t('bills_hint'))+'</p></div>'+schedCard('inv')+
     unpriced.map(function(pr){ return '<div class="lic" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px">⚠️ <span style="flex:1">'+esc(t('mp_need',{m:monthName(pr,true)}))+'</span>'+
       (isAdmin()?'<button class="btn sm" data-mpset="'+esc(pr)+'">⚡ '+esc(t('mp_set_btn'))+'</button>':'')+'</div>'; }).join('')+
     '<div class="toolbar"><input type="search" id="bq" placeholder="'+esc(t('search_ph'))+'">'+
@@ -3933,6 +3957,7 @@ async function openCustomer(id,barcode,mode){
       '<div class="row" style="margin-top:10px">'+
         (can('read')?'<button class="btn" data-a="read" '+((d.read_now&&!isAdmin())||!c.is_active?'disabled':'')+'>'+esc(t(d.read_now&&isAdmin()?'take_reading_x':'take_reading'))+'</button>':'')+
         (adm&&c.is_active&&(!d.plan||d.plan.kind!=='fixed')?'<button class="btn warn" data-a="rclose">🧾 '+esc(t('rc_btn'))+'</button>':'')+
+        (adm&&(!d.plan||d.plan.kind!=='fixed')?'<button class="btn ghost" data-a="mrep">🔄 '+esc(t('mr_btn'))+'</button>':'')+
         (can('collect')?'<button class="btn ok" data-a="pay">'+esc(t('collect'))+'</button>':'')+
         (can('cut')?(c.is_active?'<button class="btn danger" data-a="cut">'+esc(t('cut'))+'</button>':'<button class="btn acc" data-a="connect">'+esc(t('connect'))+'</button>'):'')+
         '<button class="btn alt" data-a="stmt">'+esc(t('statement'))+'</button>'+
@@ -3952,6 +3977,17 @@ async function openCustomer(id,barcode,mode){
     var a=b.dataset.a;
     if(a==='read') readForm();
     else if(a==='rclose') readForm(true);
+    else if(a==='mrep'){ var lv=d.last_reading?d.last_reading.value:(c.next_prev!=null?c.next_prev:c.initial_reading);
+      var mm=modal('🔄 '+t('mr_btn')+' — '+c.name,'<div class="muted">'+esc(t('mr_old'))+': <b class="num">'+esc(fmtN(lv||0))+'</b></div>'+
+        '<div class="lic" style="margin-top:8px">'+esc(t('mr_hint'))+'</div>'+
+        '<label style="margin-top:10px">'+esc(t('mr_new'))+'</label><input id="mrv" class="valinput" inputmode="decimal" value="0">'+
+        '<label style="margin-top:8px">'+esc(t('mr_no'))+'</label><input id="mrn" value="'+esc(c.meter_no||'')+'">'+
+        '<label style="margin-top:8px">'+esc(t('note'))+'</label><input id="mrt"><div id="mrm" class="err msg" style="margin-top:8px"></div>',
+        '<button class="btn ghost" data-x>'+esc(t('cancel'))+'</button><button class="btn" data-s>💾 '+esc(t('save'))+'</button>');
+      mm.foot.addEventListener('click',async function(ev){ if(ev.target.closest('[data-x]')) return mm.close(); var sb=ev.target.closest('[data-s]'); if(!sb) return;
+        var v=n2(String($('#mrv',mm.body).value).replace(',','.')); if(!(v>=0)||$('#mrv',mm.body).value.trim()===''){ $('#mrm',mm.body).textContent=t('e_bad_value'); return; }
+        busy(sb,true); try{ await call('motor_meter_replace',{p_customer:c.id,p_value:v,p_meter_no:$('#mrn',mm.body).value.trim(),p_note:$('#mrt',mm.body).value.trim()}); mm.close(); toast(t('mr_done'),'s'); await reload(); paint(); }
+        catch(err){ $('#mrm',mm.body).textContent=errText(err); busy(sb,false); } }); }
     else if(a==='pay') payForm();
     else if(a==='cut'||a==='connect') switchForm(a==='connect');
     else if(a==='stmt') openStatement(c.id);
