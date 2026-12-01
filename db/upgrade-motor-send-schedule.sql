@@ -129,11 +129,12 @@ end $$;
 revoke all on function public.motor_send_schedule_set(text,text,text,int,text,int) from public;
 grant execute on function public.motor_send_schedule_set(text,text,text,int,text,int) to anon, authenticated;
 
--- التذكير: خلال 3 أيام من يوم البدء (225 × 3 بيكفّي كل الزبائن)
+-- التذكير: ما في حد أقصى للأيام — بيكمّل كل يوم بالكمية المحددة لحتى يخلصوا (ضمن نفس الشهر)
 do $$
 declare d text;
 begin
   select pg_get_functiondef('public.motor_rem_wa_claim(integer)'::regprocedure) into d;
-  d := replace(d, 'public._motor_rem_send_from(s.id) + interval ''7 days''', 'public._motor_rem_send_from(s.id) + interval ''3 days''');
+  d := replace(d, ' and now() < public._motor_rem_send_from(s.id) + interval ''7 days''', '');
+  d := replace(d, ' and now() < public._motor_rem_send_from(s.id) + interval ''3 days''', '');
   execute d;
 end $$;
