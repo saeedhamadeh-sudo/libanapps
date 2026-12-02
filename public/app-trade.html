@@ -907,18 +907,19 @@ document.addEventListener('click', e=>{
   const d = (DB[key]||[]).find(x=>x.id===id); const eff = d && docBoxEffect(key, d); if(!eff) return;
   const cur = paySrcOf(id);
   const wrap = document.createElement('div'); wrap.className = 'modal-bg';
-  wrap.innerHTML = `<div class="modal" style="max-width:420px;"><h3>💸 من وين انصرفت؟</h3>
+  const inc0 = eff.sign>0;
+  wrap.innerHTML = `<div class="modal" style="max-width:420px;"><h3>${inc0? '💰 لوين دخلت المصاري؟' : '💸 من وين انصرفت؟'}</h3>
     <div style="font-size:14px; margin-bottom:8px;">${escapeHtml(eff.label)} — <b class="num">${eff.currency==='LBP'? fmtNum(eff.amt)+' '+escapeHtml(secCurLabel()) : '$'+eff.amt.toFixed(2)}</b></div>
     ${cur? `<div style="font-size:12.5px; color:var(--ink-soft); margin-bottom:6px;">هلق: ${escapeHtml(cur.label)} — بس تغيّر، بترجع المصاري عليه وبتنخصم من الجديد.</div>` : ''}
-    <select id="pc_t" style="font-size:16px; padding:10px;"><option value="">— اختار —</option>${moneyTargetOptions({none:true, out:true})}</select>
+    <select id="pc_t" style="font-size:16px; padding:10px;"><option value="">— اختار —</option>${moneyTargetOptions({none:true, out:!inc0})}</select>
     <div id="pc_err" style="color:var(--debit); font-size:13px; min-height:16px;"></div>
     <div class="row"><button class="btn" id="pc_x">إلغاء</button><button class="btn btn-primary" id="pc_ok">✅ حفظ</button></div></div>`;
   document.body.appendChild(wrap);
-  const sel = wrap.querySelector('#pc_t'); if(!cur) sel.value = defaultPaySrc(false);
+  const sel = wrap.querySelector('#pc_t'); if(!cur) sel.value = defaultPaySrc(!inc0 ? false : true);
   wrap.querySelector('#pc_x').addEventListener('click', ()=>wrap.remove());
   wrap.querySelector('#pc_ok').addEventListener('click', async ()=>{ const t = sel.value; if(!t){ wrap.querySelector('#pc_err').textContent = 'اختار'; return; }
     if(t==='drawer' && !currentUserShift()){ wrap.querySelector('#pc_err').textContent = 'ما عندك صندوق مفتوح'; return; }
-    wrap.remove(); await changePaySource(key, id, t); render(); });
+    wrap.remove(); await changePaySource(key, id, t); try{ _jrCache = null; }catch(e){} render(); });
 });
 async function applyPaySource(key, id, src){
   if(!src || src==='none') return;
@@ -9246,13 +9247,13 @@ function journalEntriesForRange(from, to){
     const cust = DB.customers.find(c=>c.id===r.customerId);
     const isLBP = /ل\.ل/.test(r.method||'');
     const amt = Number(r.amount)||0;
-    rows.push({cat:'custRcpt', date:r.date, createdAt:r.createdAt||0, type:'إيصال قبض ('+(r.method||'')+')', party:cust?cust.name:'—', usd:isLBP?0:amt, lbp:isLBP?amt:0, nav:null});
+    rows.push({cat:'custRcpt', date:r.date, createdAt:r.createdAt||0, type:'إيصال قبض ('+(r.method||'')+')', party:cust?cust.name:'—', usd:isLBP?0:amt, lbp:isLBP?amt:0, nav:null, docKey:'receipts', docId:r.id});
   });
   DB.paymentVouchers.filter(v=>!v.deleted && v.date>=from && v.date<=to).forEach(v=>{
     const sup = DB.suppliers.find(s=>s.id===v.supplierId);
     const isLBP = /ل\.ل/.test(v.method||'');
     const amt = Number(v.amount)||0;
-    rows.push({cat:'paySup', date:v.date, createdAt:v.createdAt||0, type:'سند صرف ('+(v.method||'')+')', party:sup?sup.name:'—', usd:isLBP?0:-amt, lbp:isLBP?-amt:0, nav:null});
+    rows.push({cat:'paySup', date:v.date, createdAt:v.createdAt||0, type:'سند صرف ('+(v.method||'')+')', party:sup?sup.name:'—', usd:isLBP?0:-amt, lbp:isLBP?-amt:0, nav:null, docKey:'paymentVouchers', docId:v.id});
   });
   // حركات صندوق يدوية أو استرجاع (المبيعات نفسها موجودة أصلاً ضمن إيصالات القبض فوق، ما منكررها هون)
   (DB.cashMovements||[]).filter(m=>!m.deleted && m.type!=='sale' && m.type!=='gl' && m.type!=='acct_in' && m.type!=='acct_out' && m.type!=='owner_pay' && !SAFE_MOVE_TYPES.includes(m.type) && !isDocMirrorMove(m) && m.date>=from && m.date<=to).forEach(m=>{
@@ -9266,7 +9267,7 @@ function journalEntriesForRange(from, to){
     const wk = (DB.workers||[]).find(w=>w.id===p.workerId);
     const isLBP = /ل\.ل|LBP/.test(p.method||'');
     const amt = Number(p.amount)||0;
-    rows.push({cat:'payWk', date:p.date, createdAt:p.createdAt||0, type:'دفعة عامل'+(p.method? ' ('+p.method+')' : ''), party:wk?wk.name:'—', usd:isLBP?0:-amt, lbp:isLBP?-amt:0, nav:null});
+    rows.push({cat:'payWk', date:p.date, createdAt:p.createdAt||0, type:'دفعة عامل'+(p.method? ' ('+p.method+')' : ''), party:wk?wk.name:'—', usd:isLBP?0:-amt, lbp:isLBP?-amt:0, nav:null, docKey:'workerPayments', docId:p.id});
   });
   // سندات الميزانية اليدوية (محروقات، تصليح آليات، إيجار، دخل آخر...) — كل حقل بعامود لحالو
   (DB.budgetEntries||[]).filter(e=>!e.deleted && e.date>=from && e.date<=to).forEach(e=>{
@@ -9274,7 +9275,7 @@ function journalEntriesForRange(from, to){
     if(!c || c.auto) return;                 // الحقول التلقائية (إيصالات، سندات، عمال) محسوبة فوق
     const amt = Math.abs(Number(e.amount)||0);
     const sign = c.type==='income' ? 1 : -1;
-    rows.push({cat:'bud:'+c.id, budName:c.name, budType:c.type, date:e.date, createdAt:e.createdAt||0, type:(c.type==='income'?'دخل: ':'مصروف: ')+c.name, party:e.note||'—', usd:sign*amt, lbp:0, nav:null});
+    rows.push({cat:'bud:'+c.id, budName:c.name, budType:c.type, date:e.date, createdAt:e.createdAt||0, type:(c.type==='income'?'دخل: ':'مصروف: ')+c.name, party:e.note||'—', usd:sign*amt, lbp:0, nav:null, docKey:'budgetEntries', docId:e.id});
   });
   // رصيد افتتاح الصناديق (المبلغ يلي انحط وقت فتح الصندوق)
   (DB.cashierShifts||[]).forEach(sh=>{
@@ -9319,6 +9320,18 @@ function journalCatsFor(rows){
 function journalCurrencyMode(){
   if(currencyMode()==='SEC' || (typeof isCcupClient==='function' && isCcupClient())) return 'LBP';   // البرنامج كلو لبناني
   const m = DB.settings && DB.settings.journalCurrency; return (m==='USD' || m==='LBP') ? m : 'both'; }
+// لوين دخل / من وين طلع سند معيّن (صندوق موظف، الصندوق الأساسي…) — أو تحذير إذا ما انسجّل بولا صندوق
+function jrDocInfo(r){
+  if(!r || !r.docKey || !r.docId) return null;
+  const d = (DB[r.docKey]||[]).find(x=>x.id===r.docId); const eff = d && docBoxEffect(r.docKey, d); if(!eff) return null;
+  return { eff, src:paySrcOf(r.docId) };
+}
+function jrDocWhere(r){
+  const x = jrDocInfo(r); if(!x) return '';
+  const inc = x.eff.sign>0;
+  if(x.src) return ` <span style="font-size:11px; font-weight:600; color:var(--ink-soft); white-space:nowrap;">${inc? '⬅ دخلت على' : '➡ طلعت من'}: ${escapeHtml(x.src.label)}</span> <button class="btn btn-sm" style="padding:0 6px; font-size:11px;" data-paysrc-change="${r.docId}" data-paysrc-key="${r.docKey}">تغيير</button>`;
+  return ` <span style="font-size:11.5px; font-weight:700; color:var(--debit); white-space:nowrap;">⚠️ ${inc? 'ما دخلت على ولا صندوق' : 'ما انسجّل من وين طلعت'}</span> <button class="btn btn-sm btn-primary" style="padding:0 6px; font-size:11px;" data-paysrc-change="${r.docId}" data-paysrc-key="${r.docKey}">حدّد</button>`;
+}
 function journalTableHtml(rows){
   const mode = journalCurrencyMode();
   const rate = DB.settings.defaultExchangeRate || 90000;
@@ -9361,7 +9374,7 @@ function journalTableHtml(rows){
   const sumKind = (sub, inflow)=> rows.reduce((s,r)=>{ const c = CATS.find(x=>x.key===r.cat); if(!c || !c.cash || c.wallet || !!c.inflow!==inflow) return s; return s + pick(cellVals(r,c), sub, c); }, 0);
   const netSubs = mode==='both' ? ['usd','lbp'] : [mode==='USD' ? 'usd' : 'lbp'];
   const rowAttrs = r=>`${r.nav?`data-nav="${r.nav}"`:''} ${r.reprintPosId?`data-reprint-pos="${r.reprintPosId}"`:''} style="${(r.nav||r.reprintPosId)?'cursor:pointer;':''}"`;
-  const mvHtml = r=>`<b>${escapeHtml(r.type)}</b>${r.reprintPosId?' 🖨':''}<div style="font-size:11.5px; color:var(--ink-soft);">${escapeHtml(r.party)} · <span class="num" dir="ltr">${fmtDate(r.date)}${r.createdAt>1e12? ' '+fmtTime12(r.createdAt) : ''}</span>${(isPrivilegedUser(currentUser) && r.cashierUsername)? ' · '+escapeHtml(r.cashierUsername) : ''}</div>`;
+  const mvHtml = r=>`<b>${escapeHtml(r.type)}</b>${r.reprintPosId?' 🖨':''}${jrDocWhere(r)}<div style="font-size:11.5px; color:var(--ink-soft);">${escapeHtml(r.party)} · <span class="num" dir="ltr">${fmtDate(r.date)}${r.createdAt>1e12? ' '+fmtTime12(r.createdAt) : ''}</span>${(isPrivilegedUser(currentUser) && r.cashierUsername)? ' · '+escapeHtml(r.cashierUsername) : ''}</div>`;
   const tableHtml = `<div class="jr-table-wrap"><table class="jr-table ${cols.length>9?'jr-dense':''}">
       <thead><tr><th>الحركة</th>${cols.map(col=>`<th>${escapeHtml(col.title)}</th>`).join('')}</tr></thead>
       <tbody>${rows.length? rows.map(r=>`<tr ${rowAttrs(r)}>
@@ -9404,6 +9417,16 @@ function journalTableHtml(rows){
         <div style="font-size:18px; font-weight:800; display:flex; gap:18px; flex-wrap:wrap;">${netSubs.map(sub=>`<span class="num" dir="ltr" style="color:${net(sub)<0?'var(--debit)':'var(--credit)'}">${sub==='usd' ? fmt(net(sub),'usd') : (net(sub)? fmt(net(sub),'lbp') : '0')+' '+L}</span>`).join('')}</div>
       </div>
     </div>
+    ${(()=>{ const miss = rows.filter(r=>{ const x = jrDocInfo(r); return x && !x.src; });
+      const fm = r=> (r.usd? '$'+Math.abs(r.usd).toFixed(2) : fmtNum(Math.abs(r.lbp||0))+' '+L);
+      const notDrawer = rows.filter(r=>{ const x = jrDocInfo(r); return x && x.src && x.src.main; });
+      if(!miss.length && !notDrawer.length) return '';
+      return `<div style="margin-top:10px; background:#fff6e5; border:1px solid #e0b25a; border-radius:8px; padding:8px 12px; font-size:13px; line-height:1.8;">
+        <b>ℹ️ ليش «صافي الصندوق» هون ممكن يختلف عن صندوق الموظف؟</b><br>
+        صافي اليومية بيجمع كل المصاري يلي دخلت وطلعت بالمحل. صندوق الموظف بيتغيّر بس بالحركات يلي انسجّلت عليه.
+        ${miss.length? `<br><b style="color:var(--debit);">⚠️ ${miss.length} حركة ما انسجّلت على ولا صندوق: ${miss.map(r=>escapeHtml(r.type)+' — '+escapeHtml(r.party)+' '+fm(r)).join('، ')}</b> — كبوس «حدّد» جنبها بالجدول ونقّي الصندوق.` : ''}
+        ${notDrawer.length? `<br>🗄 ${notDrawer.length} حركة انسجّلت على ${escapeHtml(MAIN_BOX_NAME)} أو Whish (مش صندوق الموظف): ${notDrawer.map(r=>escapeHtml(r.type)+' '+fm(r)).join('، ')}.` : ''}
+      </div>`; })()}
     <div style="font-size:11.5px; color:var(--ink-soft); margin-top:8px;">العواميد الخضرا دخلت الصندوق والحمرا طلعت منه (دفعات موردين وعمال، سحب، ومصاريف الميزانية مثل المحروقات وتصليح الآليات — كل حقل بعامود). «دين على الزبائن» و«مشتريات على الحساب» فواتير دين بعامود لحالها وما بتدخل بالصافي. العواميد الفاضية بالفترة ما بتظهر — وعملة العرض من الإعدادات.</div>`;
 }
 function journalView(qs){
