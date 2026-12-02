@@ -2135,6 +2135,7 @@ var D={
  sc_inv_h:['يتكرر كل شهر: يبدأ الإرسال التلقائي بهذا اليوم وهذه الساعة، ويكمل كل يوم من نفس الساعة حتى 8 مساءً بالكمية المحددة إلى أن تُرسل كل الفواتير.','Monthly: auto-sending starts on this day and time, then continues daily from the same hour until 8 pm until all bills are sent.','Chaque mois : début ce jour à cette heure, puis chaque jour jusqu’à l’envoi complet.'],
  sc_rem_h:['يتكرر كل شهر: التذكير التلقائي (للرصيد 5$ وأكثر) يبدأ بهذا اليوم وهذه الساعة، ويكمل كل يوم بالكمية المحددة إلى أن يصل الجميع.','Monthly: auto reminders (balance ≥ 5$) start on this day and time and continue daily until everyone is reached.','Chaque mois : rappels auto (solde ≥ 5$) chaque jour jusqu’à ce que tous soient atteints.'],
  mr_btn:['تبديل عداد','Replace meter','Changer le compteur'],
+ reprint_last:['إعادة طباعة آخر فاتورة','Reprint last bill','Réimprimer la dernière facture'], no_last_inv:['لا توجد فاتورة لهذا الزبون','No bill for this customer','Aucune facture pour ce client'],
  mr_old:['آخر قراءة للعداد القديم','Last reading of old meter','Dernier relevé (ancien)'],
  mr_new:['قراءة العداد الجديد','New meter reading','Relevé du nouveau compteur'],
  mr_no:['رقم العداد الجديد (اختياري)','New meter number (optional)','N° du nouveau compteur (facultatif)'],
@@ -3964,6 +3965,7 @@ async function openCustomer(id,barcode,mode){
         (can('collect')?'<button class="btn ok" data-a="pay">'+esc(t('collect'))+'</button>':'')+
         (can('cut')?(c.is_active?'<button class="btn danger" data-a="cut">'+esc(t('cut'))+'</button>':'<button class="btn acc" data-a="connect">'+esc(t('connect'))+'</button>'):'')+
         '<button class="btn alt" data-a="stmt">'+esc(t('statement'))+'</button>'+
+        '<button class="btn ghost" data-a="reprint">🖨️ '+esc(t('reprint_last'))+'</button>'+
         (c.mobile&&waHere()?'<button class="btn wa sm" data-a="wa">'+esc(t('whatsapp'))+'</button>':'')+
         (adm&&(!d.plan||d.plan.kind!=='fixed')?'<button class="btn ghost sm" data-a="kfree">⚡ '+esc(t('kf_btn'))+(n2(c.kwh_free)>0?': '+esc(fmtN(c.kwh_free)):'')+'</button>':'')+
         (adm&&c.mobile&&n2(c.balance)>0.005?'<button class="btn wa sm" data-a="remind">🔔 '+esc(t('rm_one'))+'</button>':'')+
@@ -3994,6 +3996,11 @@ async function openCustomer(id,barcode,mode){
     else if(a==='pay') payForm();
     else if(a==='cut'||a==='connect') switchForm(a==='connect');
     else if(a==='stmt') openStatement(c.id);
+    else if(a==='reprint'){ b.disabled=true; var ob=b.textContent; b.textContent='⏳ '+t('printing');
+      (async function(){ try{ var sd=await call('motor_statement',{p_customer:c.id}), last=null, any=null;
+          for(var k=sd.rows.length-1;k>=0;k--){ var x=sd.rows[k]; if(x.t!=='inv'||x.voided) continue; if(!any) any=x; if(x.kind==='meter'||x.kind==='fixed'){ last=x; break; } }
+          last=last||any; if(!last) toast(t('no_last_inv'),'e'); else await printStmtRow(sd,last.id); }
+        catch(err){ toast(errText(err),'e'); } b.disabled=false; b.textContent=ob; })(); }
     else if(a==='wa') openWa(c.mobile_cc,c.mobile,'');
     else if(a==='edit'){ m.close(); editCustomer(c.id); }
     else if(a==='ccancel'){ cancelCustomer(c).then(function(ok){ if(ok){ m.close(); go(TAB); } }); }
