@@ -3478,7 +3478,7 @@ async function remindOne(c,btn){
     var text=String(d.msg||t('up_tpl_def')).replace(/\{(المولد|الاسم|العدد|الأشهر|الفواتير|المجموع)\}/g,function(k){ return vars[k]; }).replace(/\n{3,}/g,'\n\n').trim();
     var last=r.reminded_at?t('rm_one_last',{a:dt(r.reminded_at)})+'\n\n':'';
     if(!(await confirmBox(last+t('rm_one_q',{n:r.name,v:vals.total})))) return;
-    if(wcOn()){ await wcSend(r.mobile_cc,r.mobile,'payment_reminder',vals); toast('✅ '+t('wa_sent'),'s'); }
+    if(wcOn()){ await wcSend(r.mobile_cc,r.mobile,remTpl(),remVals(vals)); toast('✅ '+t('wa_sent'),'s'); }
     else openWa(r.mobile_cc,r.mobile,text);
     try{ await call('motor_remind_mark',{p_customer:r.id}); }catch(e){}
   }catch(e){ toast(typeof waErr==='function'?waErr(e):errText(e),'e'); }
@@ -3549,7 +3549,7 @@ VIEWS.unpaid=async function(main){
     $('#upwa',main).addEventListener('click',function(){ var todo=list().filter(function(r){ return r.mobile&&!recent(r)&&!small(r); });
       if(!todo.length){ toast(t('rm_none_left',{d:again()}),'e'); return; }
       waBatch($('#upbar',main),todo,async function(r){
-      try{ msg(r); await wcSend(r.mobile_cc,r.mobile,'payment_reminder',r._wc); await marked(r); return true; }catch(e){ return {name:r.name,err:waErr(e)}; } },function(){ refilter(); }); });
+      try{ msg(r); await wcSend(r.mobile_cc,r.mobile,remTpl(),remVals(r._wc)); await marked(r); return true; }catch(e){ return {name:r.name,err:waErr(e)}; } },function(){ refilter(); }); });
     waPaint();
     var tx=$('#uptx',main); tx.value=tpl||t('up_tpl_def');
     function prev(){ var L=list(); $('#uptp',main).textContent=L.length?msg(L[0]):''; }
@@ -3563,7 +3563,7 @@ VIEWS.unpaid=async function(main){
     $('#uptw',main).addEventListener('click',async function(e){ var b=e.target.closest('[data-uw]'); if(!b||b.disabled) return; var r=rows[+b.dataset.uw];
       if(recent(r)){ toast(t('rm_wait',{a:dt(r.reminded_at),d:again()}),'e'); return; }
       if(!wcOn()){ toast(t('wa_need_link'),'e'); return; }
-      b.disabled=true; msg(r); try{ await wcSend(r.mobile_cc,r.mobile,'payment_reminder',r._wc); await marked(r); toast('✅ '+t('wa_sent'),'s'); refilter(); }catch(e){ toast(waErr(e),'e'); b.disabled=false; } });
+      b.disabled=true; msg(r); try{ await wcSend(r.mobile_cc,r.mobile,remTpl(),remVals(r._wc)); await marked(r); toast('✅ '+t('wa_sent'),'s'); refilter(); }catch(e){ toast(waErr(e),'e'); b.disabled=false; } });
   }
   paint();
 };
@@ -4781,6 +4781,9 @@ function wcBillArgs(o){
   return [tpl,v];
 }
 var WC_TPLS=['bill_notice','payment_receipt','payment_reminder','work_order','service_status'];
+/* قالب التذكير: الجديد (payment_reminder_v2…) بلا أسماء أشهر — بس الاسم والمجموع والمولد */
+function remTpl(){ return (SITE&&SITE.wc_rem_tpl)||'payment_reminder'; }
+function remVals(v){ return remTpl()==='payment_reminder'?v:{name:v.name,total:v.total,generator:v.generator}; }
 async function wcCard(box){
   var st={on:false,has_key:false,key4:''}; try{ st=await call('motor_wc_status'); }catch(e){}
   box.innerHTML='<h3>🟢 '+esc(t('wc_title'))+'</h3><p class="muted" style="white-space:pre-line;margin-top:0">'+esc(t('wc_hint'))+'</p>'+
