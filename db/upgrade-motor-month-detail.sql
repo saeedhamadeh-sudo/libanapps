@@ -81,3 +81,48 @@ begin
 end $$;
 revoke all on function public.motor_mrep_fix_set(text,text,text,text,numeric) from public, anon;
 grant execute on function public.motor_mrep_fix_set(text,text,text,text,numeric) to anon, authenticated;
+
+-- كشف كل مربع بالتقرير المفصّل (للطباعة / PDF)
+create or replace function public.motor_month_detail_list(p_slug text, p_token text, p_period text, p_kind text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare w jsonb; sid uuid; per text := left(coalesce(p_period,''),7); prv text; m0 date; m1 date; out jsonb; k text := coalesce(p_kind,'');
+begin
+  w := public._motor_admin(p_slug, p_token); sid := (w->>'site_id')::uuid;
+  if per !~ '^\d{4}-\d{2}$' then perform public._motor_err('bad_data'); end if;
+  m0 := to_date(per || '-01', 'YYYY-MM-DD'); m1 := (m0 + interval '1 month')::date;
+  prv := to_char(m0 - interval '1 month', 'YYYY-MM');
+  if k in ('bills','coll','unp','prev') then
+    drop table if exists _u;
+    create temp table _u on commit drop as select * from public._motor_inv_unpaid(sid);
+    select coalesce(jsonb_agg(x order by x.code, x.no), '[]'::jsonb) into out from (
+      select c.id, c.code, c.name, c.building, c.box, c.mobile_cc, c.mobile, i.no, (i.created_at at time zone 'Asia/Beirut')::date date,
+             i.amount, i.amount - u.unpaid paid, u.unpaid "left", c.balance
+        from _u u join public.motor_invoices i on i.id = u.invoice_id join public.motor_customers c on c.id = u.customer_id
+       where u.kind in ('meter','fixed') and u.period = case when k = 'prev' then prv else per end
+         and (k = 'bills' or (k = 'coll' and u.amount - u.unpaid > 0.005) or (k in ('unp','prev') and u.unpaid > 0.005))) x;
+  elsif k = 'debt' then
+    select coalesce(jsonb_agg(x order by x.amount desc), '[]'::jsonb) into out from (
+      select c.id, c.code, c.name, c.building, c.box, c.mobile_cc, c.mobile, c.balance amount, (public._motor_due_info(c.id)->>'count')::int due
+        from public.motor_customers c where c.site_id = sid and c.deleted_at is null and c.balance > 0.005 and not c.bad_debt) x;
+  elsif k = 'cm' then
+    select coalesce(jsonb_agg(x order by x.at), '[]'::jsonb) into out from (
+      select c.id, c.code, c.name, c.building, c.box, c.mobile_cc, c.mobile, p.no, p.created_at at, (p.created_at at time zone 'Asia/Beirut')::date date,
+             p.amount, p.method note, p.staff_name staff
+        from public.motor_payments p join public.motor_customers c on c.id = p.customer_id
+       where p.site_id = sid and not p.voided and p.created_at >= (m0::timestamp at time zone 'Asia/Beirut') and p.created_at < (m1::timestamp at time zone 'Asia/Beirut')) x;
+  elsif k in ('sales','rec') then
+    select coalesce(jsonb_agg(x order by x.at), '[]'::jsonb) into out from (
+      select c.id, c.code, c.name, c.building, c.box, c.mobile_cc, c.mobile, i.no, i.created_at at, (i.created_at at time zone 'Asia/Beirut')::date date, i.staff_name staff,
+             case when k = 'rec' then q.rec else i.amount - q.rec end amount, q.names note
+        from public.motor_invoices i left join public.motor_customers c on c.id = i.customer_id,
+        lateral (select coalesce(sum(coalesce((it->>'total')::numeric, (it->>'price')::numeric * coalesce((it->>'qty')::numeric,1))) filter (where it->>'name' = 'إعادة وصل خط'),0) rec,
+                        string_agg(case when it->>'name' = 'إعادة وصل خط' and k <> 'rec' then null else (it->>'name') || coalesce(' ×' || nullif(it->>'qty','1'), '') end, '، ') names
+                   from jsonb_array_elements(case when jsonb_typeof(i.items)='array' then i.items else '[]'::jsonb end) it) q
+       where i.site_id = sid and not i.voided and i.kind = 'sale' and i.period = per
+         and ((k = 'rec' and q.rec > 0) or (k = 'sales' and i.amount - q.rec > 0.005))) x;
+  else perform public._motor_err('bad_data');
+  end if;
+  return out;
+end $$;
+revoke all on function public.motor_month_detail_list(text,text,text,text) from public, anon;
+grant execute on function public.motor_month_detail_list(text,text,text,text) to anon, authenticated;

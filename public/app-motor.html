@@ -1689,7 +1689,8 @@ var D={
  up_msg_bill:['▪️ فاتورة {m}: {v}','▪️ {m} bill: {v}','▪️ Facture {m} : {v}'], up_msg_older:['▪️ رصيد سابق: {v}','▪️ Previous balance: {v}','▪️ Solde antérieur : {v}'],
  nav_finrep:['التقرير الشهري','Monthly report','Rapport mensuel'],
  nav_mdetail:['التقرير الشهري المفصّل','Detailed monthly report','Rapport mensuel détaillé'],
- md_cycle:['دورة','Cycle','Cycle'], md_search:['بحث بالاسم أو الرقم أو البناية','Search name, code or building','Rechercher nom, code ou immeuble'], md_hint:['اختر الدورة (الشهر). المقبوض وغير المقبوض محسوبان حتى الآن: كل دفعة تُسدّد الفواتير الأقدم أولاً.','Pick the cycle (month). Paid / unpaid are as of now: each payment settles the oldest bills first.','Choisissez le cycle (mois). Payé / impayé à ce jour : chaque paiement règle d’abord les factures les plus anciennes.'],
+ md_cycle:['دورة','Cycle','Cycle'], md_open:['اكبس لعرض الكشف','Click for the list','Cliquez pour la liste'], md_print:['طباعة / PDF','Print / PDF','Imprimer / PDF'], md_no:['رقم','No.','N°'], md_paid:['المدفوع','Paid','Payé'], md_items:['الأصناف','Items','Articles'], md_staff:['الموظف','Staff','Employé'],
+ md_search:['بحث بالاسم أو الرقم أو البناية','Search name, code or building','Rechercher nom, code ou immeuble'], md_hint:['اختر الدورة (الشهر). المقبوض وغير المقبوض محسوبان حتى الآن: كل دفعة تُسدّد الفواتير الأقدم أولاً.','Pick the cycle (month). Paid / unpaid are as of now: each payment settles the oldest bills first.','Choisissez le cycle (mois). Payé / impayé à ce jour : chaque paiement règle d’abord les factures les plus anciennes.'],
  md_bills:['مجموع فواتير الدورة','Total cycle bills','Total des factures du cycle'], md_bills_s:['{n} فاتورة','{n} bills','{n} factures'],
  md_coll:['المقبوض من فواتير الدورة','Collected from cycle bills','Encaissé sur les factures du cycle'], md_coll_s:['نسبة التحصيل {p}%','Collection rate {p}%','Taux de recouvrement {p}%'],
  md_unp:['غير المقبوض من فواتير الدورة','Unpaid from cycle bills','Impayé sur les factures du cycle'], md_unp_s:['{n} زبون — الكشف تحت','{n} customers — list below','{n} clients — liste ci-dessous'],
@@ -6641,18 +6642,18 @@ VIEWS.mdetail=async function(main){
   function pct(a,b){ return n2(b)>0?Math.round(n2(a)*1000/n2(b))/10:0; }
   var V={ bills:n2(B.amount), coll:n2(B.amount)-n2(B.unpaid), unp:n2(B.unpaid), prev:n2(P.unpaid), debt:n2(D.amount), sales:n2(S.amount)-n2(S.reconnect), rec:n2(S.reconnect), cm:n2(CM.amount) };
   function val(k){ return F[k]!=null?n2(F[k]):V[k]; }
-  function card(k,label,sub,color,go){ var fx=F[k]!=null;
-    return '<div class="stat mdc" style="border-inline-start:5px solid '+color+(go?';cursor:pointer':'')+'"'+(go?' data-mdgo="'+go+'"':'')+'><span>'+(main0?'<button class="btn ghost sm" data-mde="'+k+'" title="'+esc(t('md_edit'))+'" style="padding:0 6px;margin-inline-end:4px">✏️</button>':'')+esc(label)+'</span>'+
+  function card(k,label,sub,color){ var fx=F[k]!=null; LBL[k]=label;
+    return '<div class="stat mdc" style="border-inline-start:5px solid '+color+';cursor:pointer" data-mdk="'+k+'" title="'+esc(t('md_open'))+'"><span>'+(main0?'<button class="btn ghost sm" data-mde="'+k+'" title="'+esc(t('md_edit'))+'" style="padding:0 6px;margin-inline-end:4px">✏️</button>':'')+esc(label)+'</span>'+
       '<b class="num"'+(main0&&fx?' style="background:#fff7d6;border-radius:6px;padding:0 4px" title="'+esc(t('md_fixed'))+'"':'')+'>'+esc(money(val(k)))+'</b>'+(sub?'<small class="muted" style="display:block;margin-top:3px">'+esc(sub)+'</small>':'')+'</div>'; }
-  var prevName=monthName(r.prev,true);
+  var prevName=monthName(r.prev,true), LBL={};
   main.innerHTML='<div class="card"><p class="muted" style="margin:0">'+esc(t('md_hint'))+'</p></div>'+
     '<div class="toolbar"><b>'+esc(t('md_cycle'))+':</b><input type="month" id="mdp" value="'+esc(per)+'" style="flex:0 1 180px"><b>'+esc(monthName(per,true))+'</b><span class="sp"></span><button class="btn ghost" id="mdpdf">🖨️ PDF</button></div>'+
     '<div class="stats">'+
       card('bills',t('md_bills'),t('md_bills_s',{n:fmtN(B.count,0)}),'#3b82f6')+
       card('coll',t('md_coll'),t('md_coll_s',{p:pct(val('coll'),val('bills'))}),'#22c55e')+
-      card('unp',t('md_unp'),t('md_unp_s',{n:fmtN(B.unpaid_count,0)}),'#ef4444','list')+
+      card('unp',t('md_unp'),t('md_unp_s',{n:fmtN(B.unpaid_count,0)}),'#ef4444')+
       card('prev',t('md_prev',{m:prevName}),t('md_prev_s',{n:fmtN(P.unpaid_count,0),p:pct(n2(P.amount)-val('prev'),P.amount)}),'#f97316')+
-      card('debt',t('md_debt'),t('md_debt_s',{n:fmtN(D.count,0)})+(n2(D.bad_amount)?' · '+t('md_bad')+': '+money(D.bad_amount):'')+(n2(D.credit_amount)?' · '+t('md_credit')+': '+money(D.credit_amount):''),'#a21caf','aging')+
+      card('debt',t('md_debt'),t('md_debt_s',{n:fmtN(D.count,0)})+(n2(D.bad_amount)?' · '+t('md_bad')+': '+money(D.bad_amount):'')+(n2(D.credit_amount)?' · '+t('md_credit')+': '+money(D.credit_amount):''),'#a21caf')+
       card('cm',t('md_cm'),t('md_cm_s',{n:fmtN(CM.count,0)}),'#0ea5e9')+
       card('sales',t('md_sales'),t('md_sales_s',{n:fmtN(n2(S.count)-n2(S.reconnect_count),0)}),'#eab308')+
       card('rec',t('md_rec'),t('md_rec_s',{n:fmtN(S.reconnect_count,0)}),'#14b8a6')+
@@ -6681,7 +6682,36 @@ VIEWS.mdetail=async function(main){
         if(b.hasAttribute('data-s')){ v=n2(String($('#mdv',m.body).value).replace(',','.')); if(!isFinite(v)){ $('#mdm',m.body).textContent=t('e_bad_amount'); return; } }
         busy(b,true); try{ await call('motor_mrep_fix_set',{p_period:per,p_key:k,p_value:v}); toast(t('saved'),'s'); m.close(); go('mdetail'); }catch(err){ $('#mdm',m.body).textContent=errText(err); busy(b,false); } });
       return; }
-    var g=e.target.closest('[data-mdgo]'); if(g){ var el=$('#md'+g.dataset.mdgo,main); if(el) el.scrollIntoView({behavior:'smooth'}); } });
+    var g=e.target.closest('[data-mdk]'); if(g) mdList(g.dataset.mdk); });
+  async function mdList(k){
+    var ttl=LBL[k]+(k==='prev'?'':' — '+monthName(per,true)), m=modal(ttl,'<p class="muted">'+esc(t('loading'))+'</p>','<button class="btn ghost" data-x>'+esc(t('close'))+'</button><button class="btn" data-p>🖨️ '+esc(t('md_print'))+'</button>',true);
+    var L; try{ L=await call('motor_month_detail_list',{p_period:per,p_kind:k})||[]; }catch(err){ m.body.innerHTML='<p class="err">'+esc(errText(err))+'</p>'; return; }
+    var inv=['bills','coll','unp','prev'].indexOf(k)>=0, Q='';
+    var who=function(x){ return '<td class="num">'+esc(x.code==null?'':x.code)+'</td><td><b>'+esc(x.name||'—')+'</b></td><td>'+esc(x.building||x.box||'')+'</td>'; };
+    var mob=function(x){ return '<td class="num">'+esc(x.mobile?('+'+(x.mobile_cc||'961')+' '+x.mobile):'—')+'</td>'; };
+    var mny=function(v,c){ return '<td class="num"'+(c?' style="color:'+c+';font-weight:700"':'')+'>'+esc(money(v))+'</td>'; };
+    var hd, row, sums;
+    if(inv){ hd=['#',t('code'),t('name'),t('box'),t('mobile'),t('md_no'),t('md_bill'),t('md_paid'),t('md_left')];
+      row=function(x){ return who(x)+mob(x)+'<td class="num">'+esc(x.no)+'</td>'+mny(x.amount)+mny(x.paid,'var(--ok)')+mny(x.left,n2(x.left)>0.005?'var(--bad)':''); }; sums=['amount','paid','left']; }
+    else if(k==='debt'){ hd=['#',t('code'),t('name'),t('box'),t('mobile'),t('due_count'),t('balance')];
+      row=function(x){ return who(x)+mob(x)+'<td class="num">'+esc(fmtN(x.due||0,0))+'</td>'+mny(x.amount,'var(--bad)'); }; sums=['amount']; }
+    else { hd=['#',t('date'),t('md_no'),t('code'),t('name'),t('box'),k==='cm'?t('method'):t('md_items'),t('md_staff'),t('amount')];
+      row=function(x){ return '<td class="num">'+esc(x.date||'')+'</td><td class="num">'+esc(x.no)+'</td>'+who(x)+'<td>'+esc(x.note||'')+'</td><td>'+esc(x.staff||'')+'</td>'+mny(x.amount); }; sums=['amount']; }
+    function flt(){ var q=Q.trim().toLowerCase(); return L.filter(function(x){ return !q||(String(x.code)+' '+(x.name||'')+' '+(x.building||'')+' '+(x.mobile||'')+' '+(x.no||'')).toLowerCase().indexOf(q)>=0; }); }
+    function table(A){ var T={}; sums.forEach(function(c){ T[c]=0; }); A.forEach(function(x){ sums.forEach(function(c){ T[c]+=n2(x[c]); }); });
+      return '<table><thead><tr>'+hd.map(function(h){ return '<th>'+esc(h)+'</th>'; }).join('')+'</tr></thead><tbody>'+
+        A.map(function(x,i){ return '<tr'+(x.id?' data-cust="'+esc(x.id)+'" style="cursor:pointer"':'')+'><td class="num">'+(i+1)+'</td>'+row(x)+'</tr>'; }).join('')+'</tbody>'+
+        '<tfoot><tr><td colspan="'+(hd.length-sums.length)+'"><b>'+esc(t('total'))+' — '+esc(fmtN(A.length,0))+'</b></td>'+sums.map(function(c){ return '<td class="num"><b>'+esc(money(T[c]))+'</b></td>'; }).join('')+'</tr></tfoot></table>'; }
+    m.body.innerHTML='<input id="mdlq" placeholder="🔍 '+esc(t('md_search'))+'" style="margin-bottom:8px"><div class="tablewrap" id="mdlt"></div>';
+    function paint(){ var A=flt(); $('#mdlt',m.body).innerHTML=A.length?table(A):'<p class="muted">'+esc(t('none'))+'</p>'; }
+    paint(); $('#mdlq',m.body).addEventListener('input',function(){ Q=this.value; paint(); });
+    m.body.addEventListener('click',function(ev){ var cu=ev.target.closest('[data-cust]'); if(cu){ m.close(); openCustomer(cu.dataset.cust); } });
+    m.foot.addEventListener('click',function(ev){ if(ev.target.closest('[data-x]')) return m.close();
+      if(ev.target.closest('[data-p]')) printA4('<style>#printArea table{border-collapse:collapse;width:100%;font-size:9.5px}#printArea th,#printArea td{border:1px solid #999;padding:2px 4px}#printArea th,#printArea tfoot td{background:#eee}</style>'+
+        (SITE.logo_url?'<img src="'+esc(SITE.logo_url)+'" style="max-height:60px">':'')+
+        '<h3 style="margin:4px 0 6px">'+esc(SITE.name||'')+' — '+esc(ttl)+'</h3>'+table(flt()).replace(/ data-cust="[^"]*" style="cursor:pointer"/g,'')+
+        '<p style="font-size:9px;color:#666">'+esc(ymd(new Date().toISOString()))+'</p>'); });
+  }
   $('#mdpdf',main).addEventListener('click',function(){ var L=flt(), tot=0; L.forEach(function(x){ tot+=n2(x.unpaid); });
     function line(l,v,sub){ return '<tr><td>'+esc(l)+(sub?' <small>('+esc(sub)+')</small>':'')+'</td><td style="text-align:end;font-weight:700">'+esc(money(v))+'</td></tr>'; }
     printA4('<style>#printArea table{border-collapse:collapse;width:100%;font-size:10px;margin-bottom:10px}#printArea th,#printArea td{border:1px solid #999;padding:3px 5px}#printArea th{background:#eee}</style>'+
