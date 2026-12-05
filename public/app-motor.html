@@ -3151,7 +3151,7 @@ var TABS=[
   {id:'coa',k:'nav_coa',i:'📒',admin:true,main:true},
   {id:'bsheet',k:'nav_bsheet',i:'⚖️',admin:true,main:true},
   {id:'finrep',k:'nav_finrep',i:'📈',admin:true,main:true},
-  {id:'mdetail',k:'nav_mdetail',i:'📑',admin:true},
+  {id:'mdetail',k:'nav_mdetail',i:'📑',admin:true,feat:'ext'},
   {id:'map',k:'nav_map',i:'🗺️',admin:true,main:true},
   {id:'staff',k:'nav_staff',i:'🧑‍🔧',admin:true},
   {id:'trash',k:'nav_trash',i:'🗑️',admin:true},
@@ -3160,7 +3160,8 @@ var TABS=[
   {id:'guide',k:'nav_guide',i:'📘'}
 ];
 var WA_PENDING=0, WA_INV=0;
-function visibleTabs(){ return TABS.filter(function(x){ return (!x.admin||isAdmin())&&(!x.main||(ME&&ME.is_main))&&(!x.p||x.p.split('|').some(function(q){ return can(q); })); }); }
+function featExt(){ return !!(SITE&&SITE.feat_ext); }   // ميزات خاصة بعين وزين فقط
+function visibleTabs(){ return TABS.filter(function(x){ return (!x.admin||isAdmin())&&(!x.main||(ME&&ME.is_main))&&(!x.feat||(SITE&&SITE['feat_'+x.feat]))&&(!x.p||x.p.split('|').some(function(q){ return can(q); })); }); }
 /* اسم نوع الحركة بكشف الحساب — الحركات المستوردة بتنعرض بوصفها الحقيقي، مش «تسوية» */
 function kindLbl(r){ if(r.t==='pay') return t('k_pay'); var n=String(r.note||'').trim();
   if(r.kind==='adjust'||r.kind==='opening'){ if(/^(ايصال|إيصال|دفعات قبل)/.test(n)) return t('k_oldpay'); if(r.kind==='opening'||/^رصيد ما قبل/.test(n)) return t('k_opening'); return n2(r.debit)>0||n2(r.amount)>0?t('k_charge'):t('k_credit'); }
@@ -3324,7 +3325,7 @@ VIEWS.dash=async function(main){
       (mine?'':stat(t('st_debt'), money(d.debt_total),'customers|debt'))+
       (mine||!n2(d.bad_debt_total)?'':stat('📉 '+t('nav_baddebt')+' ('+fmtN(d.bad_debt_count,0)+')', money(d.bad_debt_total),'baddebt'))+
       (mine?'':ME.is_main?edStat(stat(t('st_cash_box'), money(d.cash_box),'cash'),'cash'):stat(t('my_box'), money(d.cash_box),'cstmt'))+
-      (mine?'':ME.is_main?edStat(stat(t('st_whish_box'), money(d.whish_box),'whish'),'whish'):stat(t('st_whish_box'), money(d.whish_box),'whish'))+
+      (mine?'':ME.is_main&&featExt()?edStat(stat(t('st_whish_box'), money(d.whish_box),'whish'),'whish'):stat(t('st_whish_box'), money(d.whish_box),'whish'))+
       (mine?'':stat(t('st_wa'), fmtN(d.wa_pending,0),n2(d.wa_inv)>0?'bills':'wa'))+
       (mine?'':stat(t('nav_trash'), fmtN(d.trash_count,0),'trash'))+
       (ME.is_main?edStat(stat(t('st_cash_today')+(d.cash_today_fixed?' ✍️':''), money(d.cash_today),'cash'),'ctd'):stat(t('st_cash_today'), money(d.cash_today),mine?'cstmt':'cash'))+
@@ -5821,7 +5822,7 @@ VIEWS.adash=async function(main){
       tile(t('st_debt'), money(d.debt_total))+
       (n2(d.bad_debt_total)?tile('📉 '+t('nav_baddebt')+' ('+fmtN(d.bad_debt_count,0)+')', money(d.bad_debt_total)):'')+
       tile(t('box_of',{n:nm}), money(cs.balance_now),'box')+
-      tile(t('st_whish_box'), money(d.whish_box),'whish')+
+      tile(t('st_whish_box'), money(d.whish_box),featExt()?'whish':null)+
       tile(t('st_cash_today')+(d.cash_today_fixed?' ✍️':''), money(d.cash_today),'ctd')+
       tile(t('st_whish_today'), money(d.whish_today))+
       tile(t('st_month'), money(d.collected_month))+
@@ -5913,7 +5914,7 @@ function setBalance(account,staff,name,cur,after){
     catch(err){ $('#sbm',m.body).textContent=errText(err); busy(b,false); } });
 }
 function moveForm(account,staff,after){
-  var kinds=account==='collector'?['handover','adjust']:['withdraw','deposit','adjust'];
+  var kinds=account==='collector'?['handover','adjust']:(featExt()?['withdraw','deposit','adjust']:['withdraw','deposit']);   // تسوية Whish لعين وزين فقط
   var m=modal(account==='collector'?t('handover')+' — '+staffName(staff):t('nav_whish'),
     '<label>'+esc(t('type'))+'</label><select id="mk">'+kinds.map(function(k){return '<option value="'+k+'">'+esc(t('m_'+k))+'</option>'}).join('')+'</select>'+
     '<label style="margin-top:8px">'+esc(t('amount'))+' ('+esc(mainCur())+')</label><input id="ma" type="text" inputmode="decimal"><div class="muted" id="mhint"></div>'+
@@ -5939,7 +5940,7 @@ VIEWS.whish=async function(main){
     var d; try{ d=await call('motor_whish_statement',{p_from:WF.from||null,p_to:WF.to||null}); }catch(e){ box.innerHTML='<div class="err">'+esc(errText(e))+'</div>'; return; }
     var run=n2(d.opening), inn=0, out=0;
     var trs=d.rows.map(function(r){ if(!r.voided){ run+=n2(r.credit)-n2(r.debit); }
-      if(r.t==='move'&&r.kind==='adjust') return '';   // التسويات على Whish مخفية (بتبقى محسوبة بالرصيد)
+      if(r.t==='move'&&r.kind==='adjust'&&featExt()) return '';   // التسويات على Whish مخفية (عين وزين فقط) — بتبقى محسوبة بالرصيد
       if(!r.voided){ inn+=n2(r.credit); out+=n2(r.debit); }
       var lab=r.t==='pay'?t('k_pay')+' #'+r.no+' · '+r.customer+(r.paid_currency!==mainCur()?' ('+money(r.paid_amount,r.paid_currency)+')':''):t('m_'+r.kind);
       return '<tr class="'+(r.voided?'void':'')+'"><td class="num">'+esc(dt(r.at))+'</td><td>'+esc(lab)+(r.note?' <span class="muted">'+esc(r.note)+'</span>':'')+'</td><td>'+esc(r.staff||'')+'</td><td class="num">'+(n2(r.credit)?esc(money(r.credit)):'')+'</td><td class="num">'+(n2(r.debit)?esc(money(r.debit)):'')+'</td><td class="num"><b>'+esc(money(run))+'</b></td>'+
