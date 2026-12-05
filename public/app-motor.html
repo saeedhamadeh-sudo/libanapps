@@ -5933,7 +5933,9 @@ VIEWS.whish=async function(main){
     var box=$('#wbody',main); box.innerHTML='<div class="muted">'+esc(t('loading'))+'</div>';
     var d; try{ d=await call('motor_whish_statement',{p_from:WF.from||null,p_to:WF.to||null}); }catch(e){ box.innerHTML='<div class="err">'+esc(errText(e))+'</div>'; return; }
     var run=n2(d.opening), inn=0, out=0;
-    var trs=d.rows.map(function(r){ if(!r.voided){ run+=n2(r.credit)-n2(r.debit); inn+=n2(r.credit); out+=n2(r.debit); }
+    var trs=d.rows.map(function(r){ if(!r.voided){ run+=n2(r.credit)-n2(r.debit); }
+      if(r.t==='move'&&r.kind==='adjust') return '';   // التسويات على Whish مخفية (بتبقى محسوبة بالرصيد)
+      if(!r.voided){ inn+=n2(r.credit); out+=n2(r.debit); }
       var lab=r.t==='pay'?t('k_pay')+' #'+r.no+' · '+r.customer+(r.paid_currency!==mainCur()?' ('+money(r.paid_amount,r.paid_currency)+')':''):t('m_'+r.kind);
       return '<tr class="'+(r.voided?'void':'')+'"><td class="num">'+esc(dt(r.at))+'</td><td>'+esc(lab)+(r.note?' <span class="muted">'+esc(r.note)+'</span>':'')+'</td><td>'+esc(r.staff||'')+'</td><td class="num">'+(n2(r.credit)?esc(money(r.credit)):'')+'</td><td class="num">'+(n2(r.debit)?esc(money(r.debit)):'')+'</td><td class="num"><b>'+esc(money(run))+'</b></td>'+
         '<td>'+(r.t==='move'?'<button class="btn ghost sm" data-dm="'+esc(r.id)+'">'+esc(t('delete'))+'</button>':'')+'</td></tr>'; });
