@@ -2889,6 +2889,7 @@ Object.assign(D,{
  dev_reset_q:['فك قفل جهاز {n}؟ سيتم تسجيل خروجه، وأول جهاز يدخل منه بعد ذلك يصبح جهازه.','Unlock {n}’s device? They will be signed out and the next device they use becomes theirs.','Débloquer l’appareil de {n} ? Il sera déconnecté et le prochain appareil utilisé deviendra le sien.'],
  main_admin:['المدير الأساسي','Main admin','Admin principal'],
  e_main_only:['هذه العملية للمدير الأساسي فقط','Only the main admin can do this','Réservé à l’admin principal'],
+ e_admin_only:['هذه العملية للمدراء فقط','Managers only','Réservé aux gestionnaires'],
  e_whish_admin:['الجابي يقبض نقداً فقط — قبض Whish من المكتب','Collectors take cash only — Whish is collected at the office','Les collecteurs encaissent en espèces uniquement'],
  e_day_closed:['هذا اليوم مُقفل في اليومية — لا يمكن التعديل','This day is closed in the journal','Cette journée est clôturée'],
  e_bad_account:['اختر الصندوق أو Whish','Choose cash box or Whish','Choisissez caisse ou Whish'],
@@ -5257,7 +5258,7 @@ VIEWS.customers=async function(main){
     $('#ccount',main).innerHTML=esc(fmtN(list.length,0))+' · '+esc(t('total'))+': '+balHtml(tot);
     $('#ctb',main).innerHTML=list.slice(0,CF.lim).map(function(c){
       return '<tr data-cust="'+esc(c.id)+'" style="cursor:pointer"><td class="num">'+esc(c.code)+'</td><td><b>'+esc(c.name)+'</b>'+discChip(c)+'</td><td class="num">'+esc(c.barcode)+'</td><td>'+esc(planName(c.plan_id))+'</td><td>'+esc(c.box)+'</td><td>'+esc(c.area)+'</td><td>'+esc(c.collector_name||'')+'</td>'+
-        '<td><span class="chip '+(c.is_active?'on':'off')+'">'+esc(c.is_active?t('active'):t('inactive'))+'</span>'+(c.archived?' <span class="chip gray">'+esc(t('archived'))+'</span>':'')+'</td><td>'+balHtml(c.balance)+'</td><td class="num">'+(ME&&ME.is_main?'<button class="btn ghost sm" data-prev="'+esc(c.id)+'" title="'+esc(t('edit'))+'">✏️ '+esc(fmtN(c.read_now?c.read_now_prev:c.last_value))+'</button>':esc(fmtN(c.read_now?c.read_now_prev:c.last_value)))+'</td><td class="num">'+(c.read_now?'<b>'+esc(fmtN(c.read_now_value))+'</b>':'<span class="muted">—</span>')+'</td>'+(adm?'<td><button class="btn danger sm" data-ccx="'+esc(c.id)+'" title="'+esc(t('cc_btn'))+'">🗑️</button></td>':'')+'</tr>'; }).join('')||'<tr><td colspan="12" class="muted">'+esc(custLoading?t('loading'):t('no_results'))+'</td></tr>';
+        '<td><span class="chip '+(c.is_active?'on':'off')+'">'+esc(c.is_active?t('active'):t('inactive'))+'</span>'+(c.archived?' <span class="chip gray">'+esc(t('archived'))+'</span>':'')+'</td><td>'+balHtml(c.balance)+'</td><td class="num">'+(adm?'<button class="btn ghost sm" data-prev="'+esc(c.id)+'" title="'+esc(t('edit'))+'">✏️ '+esc(fmtN(c.read_now?c.read_now_prev:c.last_value))+'</button>':esc(fmtN(c.read_now?c.read_now_prev:c.last_value)))+'</td><td class="num">'+(c.read_now?'<b>'+esc(fmtN(c.read_now_value))+'</b>':'<span class="muted">—</span>')+'</td>'+(adm?'<td><button class="btn danger sm" data-ccx="'+esc(c.id)+'" title="'+esc(t('cc_btn'))+'">🗑️</button></td>':'')+'</tr>'; }).join('')||'<tr><td colspan="12" class="muted">'+esc(custLoading?t('loading'):t('no_results'))+'</td></tr>';
     $('#cmore',main).innerHTML=list.length>CF.lim?'<button class="btn ghost" id="cmb">'+esc(t('more'))+' ('+esc(list.length-CF.lim)+')</button>':'';
     var mb=$('#cmb',main); if(mb) mb.addEventListener('click',function(){ CF.lim+=300; paint(); });
   }
@@ -5380,7 +5381,7 @@ async function editCustomer(id){
       return '<div'+st+'><label>'+esc(t(k))+'</label><input data-f="'+k+'" type="'+(ty==='number'?'text':ty)+'"'+(ty==='number'?' inputmode="decimal"':'')+' value="'+esc(v)+'"></div>';
     }).join('')+(sec[0]==='sec_meter'?'<div><label>&nbsp;</label><button class="btn alt full" type="button" id="cgeo">'+esc(t('my_location'))+'</button></div>':'')+'</div>';
   }).join('')+'<div id="cmsg" class="err msg" style="margin-top:10px"></div>';
-  if(!newc&&!(ME&&ME.is_main)){ var irf=$('[data-f=initial_reading]',m.body); if(irf){ irf.readOnly=true; irf.title=t('e_main_only'); irf.style.opacity='.6'; } }   // ضبط العداد السابق: المدير الأساسي بس
+  if(!newc&&!isAdmin()){ var irf=$('[data-f=initial_reading]',m.body); if(irf){ irf.readOnly=true; irf.title=t('e_admin_only'); irf.style.opacity='.6'; } }   // ضبط العداد السابق: المدراء
   $('#cgeo',m.body).addEventListener('click',function(){ var b=this; if(!navigator.geolocation) return toast(t('gps_bad'),'e'); busy(b,true,t('gps_wait'));
     navigator.geolocation.getCurrentPosition(function(p){ $('[data-f=lat]',m.body).value=p.coords.latitude.toFixed(7); $('[data-f=lng]',m.body).value=p.coords.longitude.toFixed(7); busy(b,false); },
       function(){ busy(b,false); toast(t('gps_bad'),'e'); },{enableHighAccuracy:true,timeout:20000}); });
