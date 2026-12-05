@@ -5772,10 +5772,10 @@ async function boxesDaily(openStaff){
     var S=D.staff||[];
     bb.innerHTML='<div class="tw"><table><thead><tr><th>'+esc(t('date'))+'</th><th>🏦 '+esc(t('nav_cash'))+'</th>'+
       S.map(function(s){ return '<th><a href="#" data-bs="'+esc(s.id)+'" title="'+esc(t('nav_cstmt'))+'">👤 '+esc(s.name)+'</a></th>'; }).join('')+
-      '<th>'+WL+'Whish</th><th>'+esc(t('bx_total'))+'</th><th>'+esc(t('bx_in'))+'</th></tr></thead><tbody>'+
+      '<th>'+esc(t('bx_total'))+'</th><th>'+esc(t('bx_in'))+'</th></tr></thead><tbody>'+
       (D.rows||[]).map(function(r){ return '<tr><td class="num" style="white-space:nowrap">'+esc(r.day)+'</td><td class="num">'+esc(money(r.main))+'</td>'+
         S.map(function(s){ var v=n2((r.boxes||{})[s.id]); return '<td class="num"'+(v<0?' style="color:var(--bad)"':'')+'>'+esc(money(v))+'</td>'; }).join('')+
-        '<td class="num">'+esc(money(r.whish))+'</td><td class="num"><b>'+esc(money(r.total))+'</b></td><td class="num muted">'+esc(money(r.cash_in))+'</td></tr>'; }).join('')+
+        '<td class="num"><b>'+esc(money(n2(r.total)-n2(r.whish)))+'</b></td><td class="num muted">'+esc(money(r.cash_in))+'</td></tr>'; }).join('')+
       '</tbody></table></div>';
     $$('[data-bs]',bb).forEach(function(a){ a.addEventListener('click',function(e){ e.preventDefault(); m.close(); openStaff(a.dataset.bs); }); });
   }
@@ -5783,7 +5783,7 @@ async function boxesDaily(openStaff){
   $('#bp',m.body).addEventListener('click',function(){ if(!D) return; var S=D.staff||[]; var T=[{t:SITE.name||'',b:1,s:28,c:1},{t:t('bx_daily'),b:1,c:1},{hr:1}];
     (D.rows||[]).forEach(function(r){ T.push({t:r.day,b:1},{kv:['🏦 '+t('nav_cash'),money(r.main)]});
       S.forEach(function(s){ T.push({kv:[s.name,money((r.boxes||{})[s.id])]}); });
-      T.push({kv:['Whish',money(r.whish)]},{kv:[t('bx_total'),money(r.total)],b:1},{hr:1}); });
+      T.push({kv:[t('bx_total'),money(n2(r.total)-n2(r.whish))],b:1},{hr:1}); });
     printDoc(T); });
   load();
 }
@@ -6656,7 +6656,7 @@ function frTotals(doc){ var i=0,e=0; doc.income.forEach(function(x){ i+=n2(x.a);
   var m=Math.round((i-e)*100)/100, ac=m;
   return {inc:Math.round(i*100)/100,exp:Math.round(e*100)/100,month:m,auto_inc:ai,auto_exp:ae,auto_cur:ac,cur:frOv(doc.cur_ov)?n2(doc.cur_ov):ac}; }
 function frLbl(doc){ if(!doc.inc_label) doc.inc_label=t('fr_inc_tot'); if(!doc.exp_label) doc.exp_label=t('fr_exp_tot'); if(!doc.cur_label) doc.cur_label=t('fr_cur0'); return doc; }
-async function frCanvas(doc,debt){
+async function frCanvas(doc){
   var W=1240, P=90, cw=W-2*P, fam=getComputedStyle(document.body).fontFamily||'sans-serif', cur=SITE.cur_label||sym(mainCur());
   var logo=null; if(SITE.logo_url){ logo=await new Promise(function(res){ var im=new Image(); im.crossOrigin='anonymous'; var done=false;
     im.onload=function(){ if(!done){ done=true; res(im); } }; im.onerror=function(){ if(!done){ done=true; res(null); } }; setTimeout(function(){ if(!done){ done=true; res(null); } },5000); im.src=SITE.logo_url; }); }
@@ -6665,7 +6665,6 @@ async function frCanvas(doc,debt){
   secs.push({h:t('fr_income'),rows:doc.income.map(function(x){ return [x.l,fmtN(x.a,2),cur]; }),tot:[t('fr_total'),fmtN(T.inc,2),cur]});
   secs.push({h:t('fr_exp'),rows:doc.expenses.map(function(x){ return [x.l,fmtN(x.a,2),cur]; }),tot:[t('fr_total'),fmtN(T.exp,2),cur]});
   frLbl(doc); secs.push({h:t('fr_bal'),rows:[[doc.inc_label,fmtN(T.inc,2),cur],[doc.exp_label,fmtN(T.exp,2),cur],[doc.cur_label+(T.cur<0?' '+t('fr_deficit'):''),(T.cur<0?'- ':'')+fmtN(Math.abs(T.cur),2),cur]],bold:true});
-  if(debt&&debt.length) secs.push({h:t('md_debt_h'),rows:debt.map(function(r){ return [r[0],fmtN(r[1],2),cur]; }),tot:[t('md_debt_all'),fmtN(debt.total||0,2),cur]});
   secs.push({h:doc.open_title,rows:doc.opening.map(function(x){ return [x.l,String(x.v||''),'']; }),left:true,gap:110});
   var top=logo?300:120, H=top+120; secs.forEach(function(s){ H+=(s.gap||60)+rowH*(1+s.rows.length)+(s.tot?rowH:0); }); H+=260; H=Math.max(H,Math.round(W*1.4142));
   var cv=document.createElement('canvas'); cv.width=W; cv.height=H; var x=cv.getContext('2d');
@@ -6715,10 +6714,10 @@ VIEWS.mdetail=async function(main){
       card('dbef',t('md_debt_before',{m:monthName(per,true)}),t('md_debt_before_s',{n:fmtN(DB.count,0)}),'#f97316',true)+
       card('dbad',t('md_debt_bad'),t('md_debt_s',{n:fmtN(D.bad_count,0)}),'#6b7280',true)+
     '</div></div>'+
-    '<div class="card" id="mdaging"><h3 style="margin-top:0">📊 '+esc(t('md_aging'))+'</h3><div class="tablewrap"><table><thead><tr><th>'+esc(t('md_cycle'))+'</th><th>'+esc(t('md_amt'))+'</th><th>'+esc(t('md_coll'))+'</th><th>'+esc(t('md_unp'))+'</th><th>'+esc(t('md_unpc'))+'</th><th>%</th></tr></thead><tbody>'+
+    '<div class="card" id="mdaging"><div class="toolbar" style="margin:0 0 8px"><h3 style="margin:0">📊 '+esc(t('md_aging'))+'</h3><span class="sp"></span><button class="btn alt sm" id="mdagp">🖨️ '+esc(t('md_print'))+'</button></div><div class="tablewrap"><table><thead><tr><th>'+esc(t('md_cycle'))+'</th><th>'+esc(t('md_amt'))+'</th><th>'+esc(t('md_coll'))+'</th><th>'+esc(t('md_unp'))+'</th><th>'+esc(t('md_unpc'))+'</th><th>%</th></tr></thead><tbody>'+
       (r.aging||[]).map(function(a){ return '<tr'+(a.period===per?' style="font-weight:700"':'')+'><td>'+esc(monthName(a.period,true))+'</td><td class="num">'+esc(money(a.amount))+'</td><td class="num">'+esc(money(n2(a.amount)-n2(a.unpaid)))+'</td><td class="num" style="color:var(--bad)">'+esc(money(a.unpaid))+'</td><td class="num">'+esc(fmtN(a.ucnt,0))+'</td><td class="num">'+pct(n2(a.amount)-n2(a.unpaid),a.amount)+'%</td></tr>'; }).join('')+
       '</tbody></table></div>'+(r.other_unpaid&&(n2(r.other_unpaid.sale)||n2(r.other_unpaid.old))?'<p class="muted" style="margin:8px 0 0">'+esc(t('md_other',{a:money(r.other_unpaid.sale),b:money(r.other_unpaid.old)}))+'</p>':'')+'</div>'+
-    '<div class="card" id="mdlist"><div class="toolbar" style="margin:0 0 8px"><h3 style="margin:0">🧾 '+esc(t('md_list'))+' — '+esc(monthName(per,true))+'</h3><span class="sp"></span><input id="mdq" placeholder="🔍 '+esc(t('md_search'))+'" style="max-width:240px"><b id="mdc"></b></div><div class="tablewrap" id="mdt"></div></div>';
+    '<div class="card" id="mdlist"><div class="toolbar" style="margin:0 0 8px"><h3 style="margin:0">🧾 '+esc(t('md_list'))+' — '+esc(monthName(per,true))+'</h3><span class="sp"></span><input id="mdq" placeholder="🔍 '+esc(t('md_search'))+'" style="max-width:240px"><button class="btn alt sm" id="mdlp">🖨️ '+esc(t('md_print'))+'</button><b id="mdc"></b></div><div class="tablewrap" id="mdt"></div></div>';
   function flt(){ var Q=q.trim().toLowerCase(); return (r.unpaid_list||[]).filter(function(x){ return !Q||(String(x.code)+' '+x.name+' '+(x.building||'')+' '+(x.mobile||'')).toLowerCase().indexOf(Q)>=0; }); }
   function rowsHtml(L,lnk){ return L.map(function(x,i){ return '<tr'+(lnk?' data-cust="'+esc(x.id)+'" style="cursor:pointer"':'')+'><td class="num">'+(i+1)+'</td><td class="num">'+esc(x.code)+'</td><td><b>'+esc(x.name)+'</b>'+(x.bad_debt?' <span class="chip off">📉</span>':'')+'</td><td>'+esc(x.building||x.box||'')+'</td><td class="num">'+esc(x.mobile?('+'+(x.mobile_cc||'961')+' '+x.mobile):'—')+'</td>'+
       '<td class="num">'+esc(money(x.amount))+'</td><td class="num" style="color:var(--bad);font-weight:700">'+esc(money(x.unpaid))+'</td><td class="num">'+esc(money(x.balance))+'</td></tr>'; }).join(''); }
@@ -6780,15 +6779,25 @@ VIEWS.mdetail=async function(main){
         line(t('md_prev',{m:prevName}),val('prev'),fmtN(P.unpaid_count,0))+line(t('md_debt'),val('debt'),t('md_debt_s',{n:fmtN(D.count,0)}))+line(t('md_cm'),val('cm'))+line(t('md_sales'),val('sales'))+line(t('md_rec'),val('rec'),t('md_rec_s',{n:fmtN(S.reconnect_count,0)}))+'</tbody></table>'+
       '<h4 style="margin:6px 0">'+esc(t('md_list'))+' — '+esc(fmtN(L.length,0))+' · '+esc(money(tot))+'</h4><table><thead>'+TH+'</thead><tbody>'+rowsHtml(L,false)+'</tbody></table>'+
       '<p style="font-size:9px;color:#666">'+esc(ymd(new Date().toISOString()))+'</p>'); });
+  var PRCSS='<style>#printArea table{border-collapse:collapse;width:100%;font-size:10px;margin-bottom:10px}#printArea th,#printArea td{border:1px solid #999;padding:3px 5px}#printArea th,#printArea tfoot td{background:#eee;font-weight:700}</style>';
+  function prHead(ttl){ return PRCSS+(SITE.logo_url?'<img src="'+esc(SITE.logo_url)+'" style="max-height:70px">':'')+'<h3 style="margin:4px 0 8px">'+esc(SITE.name||'')+' — '+esc(ttl)+'</h3>'; }
+  function prFoot(){ return '<p style="font-size:9px;color:#666">'+esc(ymd(new Date().toISOString()))+'</p>'; }
+  $('#mdagp',main).addEventListener('click',function(){ var A=r.aging||[], ta=0,tc=0,tu=0,tn=0;
+    A.forEach(function(a){ ta+=n2(a.amount); tc+=n2(a.amount)-n2(a.unpaid); tu+=n2(a.unpaid); tn+=n2(a.ucnt); });
+    printA4(prHead(t('md_aging')+' — '+monthName(per,true))+
+      '<table><thead><tr><th>'+esc(t('md_cycle'))+'</th><th>'+esc(t('md_amt'))+'</th><th>'+esc(t('md_coll'))+'</th><th>'+esc(t('md_unp'))+'</th><th>'+esc(t('md_unpc'))+'</th><th>%</th></tr></thead><tbody>'+
+      A.map(function(a){ return '<tr><td>'+esc(monthName(a.period,true))+'</td><td>'+esc(money(a.amount))+'</td><td>'+esc(money(n2(a.amount)-n2(a.unpaid)))+'</td><td>'+esc(money(a.unpaid))+'</td><td>'+esc(fmtN(a.ucnt,0))+'</td><td>'+pct(n2(a.amount)-n2(a.unpaid),a.amount)+'%</td></tr>'; }).join('')+
+      '</tbody><tfoot><tr><td>'+esc(t('total'))+'</td><td>'+esc(money(ta))+'</td><td>'+esc(money(tc))+'</td><td>'+esc(money(tu))+'</td><td>'+esc(fmtN(tn,0))+'</td><td>'+pct(tc,ta)+'%</td></tr></tfoot></table>'+
+      (r.other_unpaid&&(n2(r.other_unpaid.sale)||n2(r.other_unpaid.old))?'<p style="font-size:10px">'+esc(t('md_other',{a:money(r.other_unpaid.sale),b:money(r.other_unpaid.old)}))+'</p>':'')+prFoot()); });
+  $('#mdlp',main).addEventListener('click',function(){ var L=flt(), tot=0; L.forEach(function(x){ tot+=n2(x.unpaid); });
+    printA4(prHead(t('md_list')+' — '+monthName(per,true))+
+      '<table><thead>'+TH+'</thead><tbody>'+rowsHtml(L,false)+'</tbody><tfoot><tr><td colspan="6">'+esc(t('total'))+' — '+esc(fmtN(L.length,0))+'</td><td>'+esc(money(tot))+'</td><td></td></tr></tfoot></table>'+prFoot()); });
 };
 VIEWS.finrep=async function(main){
   if(!(ME&&ME.is_main)) return go('dash');
   if(!FR.period){ var d0=new Date(); d0.setMonth(d0.getMonth()-1); FR.period=d0.getFullYear()+'-'+String(d0.getMonth()+1).padStart(2,'0'); }
   var a=await call('motor_fin_get',{p_period:FR.period}), per=a.period;
   var doc=frLbl(a.saved&&a.saved.data&&a.saved.data.income?a.saved.data:frAuto(a,per)), dirty=false;
-  var DEBT=null; if(featExt()){ try{ DEBT=await call('motor_month_detail',{p_period:per}); }catch(e){} }
-  function debtData(){ if(!DEBT) return null; return [[t('md_debt_cycle',{m:monthName(per,true)}),n2((DEBT.debt_cycle_nb||{}).unpaid)],[t('md_debt_before',{m:monthName(per,true)}),n2((DEBT.debt_before_nb||{}).unpaid)],[t('md_debt_bad'),n2((DEBT.debt||{}).bad_amount)]]; }
-  function debtAll(){ return DEBT?n2((DEBT.debt||{}).amount)+n2((DEBT.debt||{}).bad_amount):0; }
   var cur=SITE.cur_label||sym(mainCur());
   main.innerHTML='<div class="card"><p class="muted" style="margin:0">'+esc(t('fr_hint'))+'</p>'+(SITE.logo_url?'':'<p class="err" style="margin:6px 0 0">'+esc(t('fr_no_logo'))+'</p>')+'</div>'+
     '<div class="toolbar"><input type="month" id="frp" value="'+esc(per)+'" style="flex:0 1 180px"><span id="frst" class="muted"></span><span class="sp"></span>'+
@@ -6811,7 +6820,6 @@ VIEWS.finrep=async function(main){
         [['inc','inc_label'],['exp','exp_label'],['cur','cur_label']].map(function(z){
           return '<tr><td>'+inp(doc[z[1]],z[1])+'</td><td class="num"><input type="number" step="0.01" inputmode="decimal" data-ov="'+z[0]+'" style="text-align:end;max-width:170px;font-weight:700"> <span class="muted">'+esc(cur)+'</span></td>'+
             '<td style="width:34px"><button class="btn ghost sm" data-rs="'+z[0]+'" title="'+esc(t('fr_reset'))+'">↺</button></td></tr>'; }).join('')+'</tbody></table>'+
-      (debtData()?'<table class="frt"><thead><tr><th colspan="3">💳 '+esc(t('md_debt_h'))+'</th></tr></thead><tbody>'+debtData().map(function(r){ return '<tr><td>'+esc(r[0])+'</td><td class="num">'+esc(money(r[1]))+'</td><td></td></tr>'; }).join('')+'<tr class="frtot"><td><b>'+esc(t('md_debt_all'))+'</b></td><td class="num"><b>'+esc(money(debtAll()))+'</b></td><td></td></tr></tbody></table>':'')+
       '<div style="margin-top:6px">'+inp(doc.open_title,'open_title','frti2')+'</div>'+sec('opening','',doc.opening,false).replace('<thead><tr><th colspan="3"></th></tr></thead>','')+
       '<div class="frsign">'+inp(doc.sign,'sign')+inp(doc.date,'date')+'</div>';
     totals(); status(); }
@@ -6832,7 +6840,7 @@ VIEWS.finrep=async function(main){
   $('#frs',main).addEventListener('click',async function(){ var b=this; busy(b,true,t('saving'));
     try{ doc.cur_balance=frTotals(doc).cur; await call('motor_fin_save',{p_period:per,p_data:doc}); a.saved={data:doc,by:ME.name,at:new Date().toISOString()}; dirty=false; status(); toast(t('saved')); }
     catch(err){ toast(errText(err),'e'); } busy(b,false); });
-  async function out(kind,b){ busy(b,true); try{ var dd=debtData(); if(dd) dd.total=debtAll(); var cv=await frCanvas(doc,dd), name='report-'+SLUG+'-'+per;
+  async function out(kind,b){ busy(b,true); try{ var cv=await frCanvas(doc), name='report-'+SLUG+'-'+per;
       if(kind==='pdf') downloadBlob(canvasToPdf(cv,595.28),name+'.pdf');
       else await new Promise(function(res){ cv.toBlob(function(bl){ downloadBlob(bl,name+'.png'); res(); },'image/png'); }); }
     catch(err){ toast(errText(err),'e'); } busy(b,false); }
