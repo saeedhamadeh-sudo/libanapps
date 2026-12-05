@@ -1689,7 +1689,12 @@ var D={
  up_msg_bill:['▪️ فاتورة {m}: {v}','▪️ {m} bill: {v}','▪️ Facture {m} : {v}'], up_msg_older:['▪️ رصيد سابق: {v}','▪️ Previous balance: {v}','▪️ Solde antérieur : {v}'],
  nav_finrep:['التقرير الشهري','Monthly report','Rapport mensuel'],
  nav_mdetail:['التقرير الشهري المفصّل','Detailed monthly report','Rapport mensuel détaillé'],
- md_cycle:['دورة','Cycle','Cycle'], md_open:['اكبس لعرض الكشف','Click for the list','Cliquez pour la liste'], md_print:['طباعة / PDF','Print / PDF','Imprimer / PDF'], md_no:['رقم','No.','N°'], md_paid:['المدفوع','Paid','Payé'], md_items:['الأصناف','Items','Articles'], md_staff:['الموظف','Staff','Employé'],
+ md_cycle:['دورة','Cycle','Cycle'], bp_t:['تفصيل الصندوق','Box breakdown','Détail de la caisse'], bp_own:['الكاش معي (مقبوضاتي)','My own cash','Mes espèces'], bp_own_of:['كاش {n} (مقبوضاته)','{n} own cash','Espèces de {n}'], bp_carried:['منها {v} باقية من الإقفال الماضي','{v} carried from last close','dont {v} reportés de la dernière clôture'],
+ bp_from:['📥 من {n}','📥 From {n}','📥 De {n}'], bp_total:['🧮 مجموع الصندوق','🧮 Box total','🧮 Total caisse'], bp_hint:['المبالغ المستلمة من كل جابي منذ آخر إقفال. عند إقفال الصندوق تعود مربعات الجباة إلى صفر.','Amounts received from each collector since the last close. Closing the box resets them to zero.','Montants reçus de chaque collecteur depuis la dernière clôture. La clôture les remet à zéro.'],
+ sc_own_t:['إقفال صندوق {n}','Close {n} box','Clôture caisse {n}'], sc_own_amt:['المبلغ المُسلَّم','Amount handed over','Montant remis'], sc_own_keep:['يبقى معك (فراطة)','Stays with you (change)','Reste avec vous (monnaie)'], sc_own_hint:['يمكنك ترك جزء من المبلغ معك للفراطة — يبقى في صندوقك.','You can keep part as change — it stays in your box.','Vous pouvez garder une partie comme monnaie — elle reste dans votre caisse.'],
+ day_j:['يومية','Day','Jour'], bx_day_tot:['مجموع الصندوق (بدون Whish)','Box total (excl. Whish)','Total caisse (hors Whish)'],
+ b_sales_t:['مبيعات غير مدفوعة مضافة','Unpaid sales added','Ventes impayées ajoutées'], b_sales_sum:['مجموع المبيعات','Sales total','Total des ventes'], b_with_sales:['مجموع الفاتورة مع المبيعات','Bill total with sales','Total facture avec ventes'], b_sale_part:['(فاتورة مبيع #{n}: الباقي منها {v})','(sale #{n}: {v} remaining)','(vente n°{n} : reste {v})'],
+ md_open:['اكبس لعرض الكشف','Click for the list','Cliquez pour la liste'], md_print:['طباعة / PDF','Print / PDF','Imprimer / PDF'], md_no:['رقم','No.','N°'], md_paid:['المدفوع','Paid','Payé'], md_items:['الأصناف','Items','Articles'], md_staff:['الموظف','Staff','Employé'],
  md_search:['بحث بالاسم أو الرقم أو البناية','Search name, code or building','Rechercher nom, code ou immeuble'], md_hint:['اختر الدورة (الشهر). المقبوض وغير المقبوض محسوبان حتى الآن: كل دفعة تُسدّد الفواتير الأقدم أولاً.','Pick the cycle (month). Paid / unpaid are as of now: each payment settles the oldest bills first.','Choisissez le cycle (mois). Payé / impayé à ce jour : chaque paiement règle d’abord les factures les plus anciennes.'],
  md_bills:['مجموع فواتير الدورة','Total cycle bills','Total des factures du cycle'], md_bills_s:['{n} فاتورة','{n} bills','{n} factures'],
  md_coll:['المقبوض من فواتير الدورة','Collected from cycle bills','Encaissé sur les factures du cycle'], md_coll_s:['نسبة التحصيل {p}%','Collection rate {p}%','Taux de recouvrement {p}%'],
@@ -3321,8 +3326,9 @@ VIEWS.dash=async function(main){
       stat(t('st_whish_today'), money(d.whish_today),mine?'cstmt':'whish')+
       stat(t('st_month'), money(d.collected_month),mine?'cstmt':'report')+
       (d.my_cash_in_hand!=null?stat(t('st_hand'), money(d.my_cash_in_hand)):'')+
-    '</div>'+(ME.role==='collector'&&can('read')?windowNote():'')+
+    '</div>'+(isAdmin()&&!ME.is_main?'<div id="dbp"></div>':'')+(ME.role==='collector'&&can('read')?windowNote():'')+
     '<div class="la-foot" dir="ltr" style="text-align:center;color:#94a3b8;font-size:12px;line-height:1.7;margin:28px 0 8px">Copyright © LibanApps<br>Saeed Hmadeh — <a href="tel:+9613044010" style="color:inherit">+961 3 044 010</a></div>';
+  if($('#dbp',main)) boxPartsInto($('#dbp',main),null);
   if($('#dwa',main)){ waBind($('#dwa',main)); if(waKey()){ waRefresh(); waStartPoll(); } }
   $$('[data-sbe]',main).forEach(function(b){ b.addEventListener('click',function(e){ e.stopPropagation(); var k=b.dataset.sbe;
     if(k==='ctd') return cashTodayEdit(d,function(){ go('dash'); });
@@ -4272,7 +4278,17 @@ function billLines(o){
     if(n2(inv.addition)) L.push({k:t('addition'),v:money(inv.addition)});
     if(inv.kind==='sale'||inv.kind==='return'){ (inv.items||[]).forEach(function(x){ L.push({k:'\u2067'+x.name+'\u2069',v:money(x.total)}); if(n2(x.qty)!==1) L.push({t:'\u2066'+fmtN(x.qty)+' × '+money(x.price)+'\u2069',s:1}); }); }
     if(/^قراءة أولى/.test(inv.note||'')) L.push({t:t('first_read'),s:1});
-    L.push({hr:1},{k:t('b_amount'),v:money(inv.amount),b:1},{hr:1},{k:t('b_prev_bal'),v:money(inv.balance_before)},{hr:1});
+    var SL=(inv.kind==='meter'||inv.kind==='fixed')&&Array.isArray(inv.sales)?inv.sales:[], su=0;
+    L.push({hr:1},{k:t('b_amount'),v:money(inv.amount),b:1});
+    if(SL.length){   // فواتير مبيعات ما انْدفعت: بنودها بتبيّن على فاتورة الدورة
+      L.push({hr:1},{t:t('b_sales_t')});
+      SL.forEach(function(x){ su+=n2(x.unpaid);
+        (x.items||[]).forEach(function(it){ L.push({k:'\u2067'+it.name+'\u2069',v:money(it.total!=null?it.total:n2(it.price)*n2(it.qty||1))}); if(n2(it.qty)>0&&n2(it.qty)!==1) L.push({t:'\u2066'+fmtN(it.qty)+' × '+money(it.price)+'\u2069',s:1}); });
+        if(n2(x.unpaid)<n2(x.amount)-0.005) L.push({t:t('b_sale_part',{n:x.no,v:money(x.unpaid)}),s:1}); });
+      su=Math.round(su*100)/100;
+      L.push({k:t('b_sales_sum'),v:money(su)},{hr:1},{k:t('b_with_sales'),v:money(n2(inv.amount)+su),b:1});
+    }
+    L.push({hr:1},{k:t('b_prev_bal'),v:money(n2(inv.balance_before)-su)},{hr:1});
   } else if(p){
     L.push({k:t('b_pay_date'),v:ymd(p.created_at)},{k:t('b_name'),v:o.c.name},{hr:1});
   }
@@ -4982,7 +4998,7 @@ function bulkVoid(c,rows,after){
 }
 /* طباعة أي فاتورة أو إيصال قديم من كشف الحساب */
 function stmtInv(r){ return {no:r.no,created_at:r.at,period:r.period,kind:r.kind,fee:r.fee,prev_value:r.prev_value,cur_value:r.cur_value,kwh:r.kwh,kwh_price:r.kwh_price,
-  energy:r.energy,discount:r.discount,addition:r.addition,amount:r.debit,balance_before:r.balance_before,balance_after:r.balance_after,note:r.note,items:r.items||[]}; }
+  energy:r.energy,discount:r.discount,addition:r.addition,amount:r.debit,balance_before:r.balance_before,balance_after:r.balance_after,note:r.note,items:r.items||[],sales:r.sales||null,free_kwh:r.free_kwh,disc_note:r.disc_note}; }
 async function printStmtRow(d,id){
   var i=-1; d.rows.forEach(function(r,k){ if(r.id===id) i=k; }); if(i<0) return; var r=d.rows[i];
   if(r.t==='inv') return await printDoc(billTicket({c:d.customer,inv:stmtInv(r)}));
@@ -5043,10 +5059,21 @@ function closeTicket(r){
   return T;
 }
 async function staffClose(staffId,name,after,boxNow,recv){
-  if(!recv){   // إقفال صندوقي: كل المبلغ
-    if(!(await confirmBox(t('sc_q',{n:name})))) return;
-    try{ var r=await call('motor_staff_close',{p_staff:staffId||null}); toast(t('sc_done',{v:money(r.handed)}),'s'); printDoc(closeTicket(r)); after&&after(); }
-    catch(e){ toast(errText(e),'e'); }
+  if(!recv){   // إقفال صندوقي: بحدد المبلغ المُسلَّم (فيي خلّي فراطة معي)
+    var bx0=Math.round(n2(boxNow)*100)/100;
+    if(!(bx0>0)){ if(!(await confirmBox(t('sc_q',{n:name})))) return;
+      try{ var r0=await call('motor_staff_close',{p_staff:staffId||null}); toast(t('sc_done',{v:money(r0.handed)}),'s'); printDoc(closeTicket(r0)); after&&after(); }catch(e){ toast(errText(e),'e'); } return; }
+    var m0=modal('🔒 '+t('sc_own_t',{n:name}),'<div class="muted">'+esc(t('in_hand'))+': <b class="num">'+esc(money(bx0))+'</b></div>'+
+      '<label style="margin-top:10px">'+esc(t('sc_own_amt'))+'</label><input id="sca" class="valinput" inputmode="decimal" value="'+esc(bx0.toFixed(2))+'">'+
+      '<div id="sck" class="muted" style="margin-top:6px"></div><div class="lic" style="margin-top:8px">'+esc(t('sc_own_hint'))+'</div><div id="scm" class="err msg" style="margin-top:8px"></div>',
+      '<button class="btn ghost" data-x>'+esc(t('cancel'))+'</button><button class="btn danger" data-s>🔒 '+esc(t('sc_close'))+'</button>');
+    var i0=$('#sca',m0.body); function v0(){ return Math.round(n2(String(i0.value).replace(',','.'))*100)/100; }
+    function s0(){ $('#sck',m0.body).innerHTML=esc(t('sc_own_keep'))+': <b class="num">'+esc(money(Math.max(bx0-v0(),0)))+'</b>'; }
+    i0.addEventListener('input',s0); s0(); setTimeout(function(){ i0.focus(); i0.select(); },50);
+    m0.foot.addEventListener('click',async function(e){ if(e.target.closest('[data-x]')) return m0.close(); var b=e.target.closest('[data-s]'); if(!b) return;
+      var v=v0(); if(!(v>0)||v>bx0){ $('#scm',m0.body).textContent=t('rc_bad',{v:money(bx0)}); return; }
+      busy(b,true); try{ var r=await call('motor_staff_close',{p_staff:staffId||null,p_amount:v<bx0?v:null}); m0.close(); toast(t('sc_done',{v:money(r.handed)}),'s'); printDoc(closeTicket(r)); after&&after(); }
+      catch(err){ $('#scm',m0.body).textContent=errText(err); busy(b,false); } });
     return;
   }
   // استلام من الجابي: المدير بيحدد المبلغ المُستلَم، والباقي بيضل بصندوق الجابي
@@ -5762,6 +5789,16 @@ var SF={staff:'',from:'',to:''};
 /* «كشف حساب الجابي» للمدير والمدير الأساسي: نفس كشف الصندوق بس بيفتح على جابي */
 /* لوحة المدير (فاديا) للمدير الأساسي: نفس أرقام لوحتها، وصندوقها و Whish قابلين للتعديل */
 var AD={staff:''};
+async function boxPartsInto(el,staff,editable){
+  if(!el) return; try{ var p=await call('motor_box_parts',{p_staff:staff||null});
+    var mine=!staff||staff===ME.staff_id;
+    el.innerHTML='<div class="card" style="margin-top:12px"><h3 style="margin:0 0 6px">💼 '+esc(t('bp_t'))+(mine?'':' — '+esc(p.staff))+'</h3><p class="muted" style="margin:0 0 8px;font-size:13px">'+esc(t('bp_hint'))+'</p><div class="stats">'+
+      '<div class="stat" data-go="cstmt" style="cursor:pointer"><span>💵 '+esc(mine?t('bp_own'):t('bp_own_of',{n:p.staff}))+'</span><b class="num">'+esc(money(p.own))+'</b>'+(n2(p.carried)>0.005?'<small class="muted" style="display:block">'+esc(t('bp_carried',{v:money(p.carried)}))+'</small>':'')+'</div>'+
+      (p.parts||[]).map(function(x){ return '<div class="stat" data-bpc="'+esc(x.id)+'" style="cursor:pointer"><span>'+esc(t('bp_from',{n:x.name}))+'</span><b class="num">'+esc(money(x.amount))+'</b></div>'; }).join('')+
+      '<div class="stat" style="border-inline-start:5px solid #0ea5e9"><span>'+esc(t('bp_total'))+'</span><b class="num">'+esc(money(p.total))+'</b></div></div></div>';
+    $$('[data-bpc]',el).forEach(function(b){ b.addEventListener('click',function(){ SF.staff=b.dataset.bpc; go('cstmt'); }); });
+    $$('[data-go=cstmt]',el).forEach(function(b){ b.addEventListener('click',function(){ SF.staff=staff||ME.staff_id; go('cstmt'); }); });
+  }catch(e){ el.innerHTML=''; } }
 VIEWS.adash=async function(main){
   var adm=STAFF.filter(function(s){ return s.role==='admin'&&!s.is_main&&s.is_active!==false; });
   if(!adm.length){ main.innerHTML='<div class="card muted">'+esc(t('no_results'))+'</div>'; return; }
@@ -5783,7 +5820,8 @@ VIEWS.adash=async function(main){
       tile(t('st_cash_today')+(d.cash_today_fixed?' ✍️':''), money(d.cash_today),'ctd')+
       tile(t('st_whish_today'), money(d.whish_today))+
       tile(t('st_month'), money(d.collected_month))+
-    '</div>';
+    '</div><div id="adbp"></div>';
+  boxPartsInto($('#adbp',main),AD.staff);
   if($('#ads',main)) $('#ads',main).addEventListener('change',function(){ AD.staff=this.value; go('adash'); });
   $$('[data-ade]',main).forEach(function(b){ b.addEventListener('click',function(){
     if(b.dataset.ade==='ctd') return cashTodayEdit(d,function(){ go('adash'); });
@@ -5806,7 +5844,7 @@ VIEWS.cstmt=async function(main){
   var seen={}; cols.forEach(function(s){ seen[s.name]=(seen[s.name]||0)+1; }); var k2={};
   function lbl(s){ var n=s.name; if(seen[n]>1){ k2[n]=(k2[n]||0)+1; n+=' ('+k2[n]+')'; } return n+' · '+roleLabel(s)+(s.can_collect?'':' · '+t('no_collect')); }
   main.innerHTML='<div class="toolbar">'+(adm||(sub&&cols.length>1)?'<select id="xs">'+cols.map(function(s){return '<option value="'+esc(s.id)+'">'+esc(lbl(s))+'</option>'}).join('')+'</select>':'')+
-    '<label style="margin:0">'+esc(t('from'))+'</label><input type="date" id="xf" value="'+esc(SF.from)+'" style="flex:0 1 160px"><label style="margin:0">'+esc(t('to'))+'</label><input type="date" id="xt" value="'+esc(SF.to)+'" style="flex:0 1 160px">'+
+    '<label style="margin:0">📅 '+esc(t('day_j'))+'</label><input type="date" id="xday" value="'+esc(SF.from===SF.to?SF.from:'')+'" style="flex:0 1 160px"><label style="margin:0">'+esc(t('from'))+'</label><input type="date" id="xf" value="'+esc(SF.from)+'" style="flex:0 1 160px"><label style="margin:0">'+esc(t('to'))+'</label><input type="date" id="xt" value="'+esc(SF.to)+'" style="flex:0 1 160px">'+
     (adm?'<button class="btn ok" id="xh">'+esc(t('handover'))+'</button><button class="btn alt" id="xbd">📊 '+esc(t('bx_daily'))+'</button>':'')+'</div><div id="xbody"></div>';
   if($('#xbd',main)) $('#xbd',main).addEventListener('click',function(){ boxesDaily(function(id){ SF.staff=id; go('cstmt'); }); });
   if(!SF.staff){ $('#xbody',main).innerHTML='<div class="muted">'+esc(t('choose_staff'))+'</div>'; return; }
@@ -5822,7 +5860,7 @@ VIEWS.cstmt=async function(main){
       return '<tr class="'+(r.voided?'void':'')+'"><td class="num">'+esc(dt(r.at))+'</td><td>'+esc(lab)+(r.note?' <span class="muted">'+esc(r.note)+'</span>':'')+'</td><td class="num">'+(n2(r.debit)?esc(money(r.debit)):side?'<span class="muted" style="text-decoration:none">'+esc(money(r.amount))+'</span><br><span class="chip" style="font-size:11px">'+esc(side)+'</span>':'')+'</td><td class="num">'+(n2(r.credit)?esc(money(r.credit)):'')+'</td><td>'+balHtml(run)+'</td>'+
         '<td style="white-space:nowrap">'+(r.t==='pay'&&!r.voided?'<button class="btn ghost sm" data-xpr="'+esc(r.customer_id)+'|'+esc(r.id)+'" title="'+esc(t('print'))+'">🖨️</button> '+(isAdmin()?'<button class="btn ghost sm" data-xe="'+esc(r.id)+'|'+esc(r.paid_amount!=null?r.paid_amount:r.amount)+'">✏️</button> ':'')+'<button class="btn ghost sm" data-xv="'+esc(r.id)+'|'+esc(r.no)+'|'+esc(r.amount)+'">🗑️</button>':'')+
           (adm&&r.t==='move'?'<button class="btn ghost sm" data-dm="'+esc(r.id)+'">'+esc(t('delete'))+'</button>':'')+(r.voided?'<span class="chip off">'+esc(t('voided'))+'</span>':'')+'</td></tr>'; });
-    box.innerHTML='<div class="stats">'+stat(t('opening'),money(d.opening))+stat(t('cash_collected'),money(cash))+stat(t('handed'),money(hand))+(recv?stat(t('st_recv_tot'),money(recv)):'')+(spent?stat(t('box_spent'),money(spent)):'')+stat(t('in_hand'),money(d.balance_now))+stat(t('whish_coll'),money(d.whish_total))+stat(t('readings_n'),fmtN(d.readings,0))+'</div>'+
+    box.innerHTML='<div class="stats">'+stat(t('opening'),money(d.opening))+stat(t('cash_collected'),money(cash))+stat(t('handed'),money(hand))+(recv?stat(t('st_recv_tot'),money(recv)):'')+(spent?stat(t('box_spent'),money(spent)):'')+stat(t('bx_day_tot'),money(cash+recv))+stat(t('in_hand'),money(d.balance_now))+stat(t('whish_coll'),money(d.whish_total))+stat(t('readings_n'),fmtN(d.readings,0))+'</div>'+
       '<div class="tw"><table><thead><tr><th>'+esc(t('date'))+'</th><th>'+esc(t('type'))+'</th><th>'+esc(t('debit'))+'</th><th>'+esc(t('creditc'))+'</th><th>'+esc(t('running'))+'</th><th></th></tr></thead><tbody>'+
       (trs.join('')||'<tr><td colspan="6" class="muted">'+esc(t('no_results'))+'</td></tr>')+'</tbody></table></div>'+
       '<div class="row" style="margin-top:10px"><button class="btn alt sm" id="xp">'+esc(t('print'))+'</button>'+(adm?'<button class="btn warn sm" id="xsb">✏️ '+esc(t('sb_btn'))+'</button>':'')+'<span class="sp"></span>'+
@@ -5847,8 +5885,9 @@ VIEWS.cstmt=async function(main){
       {kv:[t('opening'),money(d.opening)]},{kv:[t('cash_collected'),money(cash)]},{kv:[t('handed'),money(hand)]},(recv?{kv:[t('st_recv_tot'),money(recv)]}:null),(spent?{kv:[t('box_spent'),money(spent)]}:null),{kv:[t('whish_coll'),money(d.whish_total)]},{kv:[t('readings_n'),fmtN(d.readings,0)]},{hr:1},{kv:[t('in_hand'),money(d.balance_now)],b:1,s:26}]); });
   }
   if($('#xs',main)) $('#xs',main).addEventListener('change',function(){ SF.staff=this.value; load(); });
-  $('#xf',main).addEventListener('change',function(){ SF.from=this.value; load(); });
-  $('#xt',main).addEventListener('change',function(){ SF.to=this.value; load(); });
+  $('#xf',main).addEventListener('change',function(){ SF.from=this.value; $('#xday',main).value=SF.from===SF.to?SF.from:''; load(); });
+  $('#xt',main).addEventListener('change',function(){ SF.to=this.value; $('#xday',main).value=SF.from===SF.to?SF.from:''; load(); });
+  $('#xday',main).addEventListener('change',function(){ if(!this.value) return; SF.from=SF.to=this.value; $('#xf',main).value=$('#xt',main).value=this.value; load(); });
   if($('#xh',main)) $('#xh',main).addEventListener('click',function(){ moveForm('collector',SF.staff,load); });
   load();
 };
