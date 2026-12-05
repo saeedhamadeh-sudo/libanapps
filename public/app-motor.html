@@ -5895,15 +5895,15 @@ VIEWS.cstmt=async function(main){
 function setBalance(account,staff,name,cur,after){
   var m=modal('✏️ '+t('sb_btn')+' — '+name,'<div class="muted">'+esc(t('sb_cur'))+': <b class="num">'+esc(money(cur))+'</b></div>'+
     '<label style="margin-top:8px">'+esc(t('sb_new'))+'</label><input id="sbv" class="valinput" inputmode="decimal" value="'+esc(n2(cur).toFixed(2))+'"><div id="sbd" class="muted" style="margin-top:4px"></div>'+
-    '<label style="margin-top:8px">'+esc(t('bs_reason'))+'</label><input id="sbn" maxlength="200" placeholder="'+esc(t('sb_ph'))+'"><div class="lic" style="margin-top:8px">'+esc(t('sb_hint'))+'</div><div id="sbm" class="err msg" style="margin-top:8px"></div>',
+    (account==='whish'?'':'<label style="margin-top:8px">'+esc(t('bs_reason'))+'</label><input id="sbn" maxlength="200" placeholder="'+esc(t('sb_ph'))+'">')+'<div class="lic" style="margin-top:8px">'+esc(t('sb_hint'))+'</div><div id="sbm" class="err msg" style="margin-top:8px"></div>',
     '<button class="btn ghost" data-x>'+esc(t('cancel'))+'</button><button class="btn" data-s>'+esc(t('save'))+'</button>');
   function diff(){ return Math.round((n2($('#sbv',m.body).value)-n2(cur))*100)/100; }
   function show(){ var d=diff(); $('#sbd',m.body).textContent=t('bs_diff')+': '+(d>0?'+':'')+money(d); } $('#sbv',m.body).addEventListener('input',show); show();
   m.foot.addEventListener('click',async function(e){ if(e.target.closest('[data-x]')) return m.close(); var b=e.target.closest('[data-s]'); if(!b) return;
-    var d=diff(), note=$('#sbn',m.body).value.trim(); if(!d) return m.close(); if(note.length<3){ $('#sbm',m.body).textContent=t('bs_reason_req'); return; }
+    var d=diff(), ni=$('#sbn',m.body), note=ni?ni.value.trim():''; if(!d) return m.close();   // Whish: بلا سبب — الرقم بس
     busy(b,true);
     // الصندوق الأساسي/Whish: التسوية بتزيد الرصيد؛ صندوق الموظف: الحركة بتنقص الرصيد → الإشارة معكوسة
-    try{ await call('motor_move_add',{p_account:account,p_staff:staff||null,p_kind:'adjust',p_amount:account==='collector'?-d:d,p_note:t('sb_note')+': '+note+' ('+money(cur)+' ← '+money(cur+d)+')'});
+    try{ await call('motor_move_add',{p_account:account,p_staff:staff||null,p_kind:'adjust',p_amount:account==='collector'?-d:d,p_note:account==='whish'?'':(note?t('sb_note')+': '+note+' ('+money(cur)+' ← '+money(cur+d)+')':'')});
       toast(t('saved'),'s'); m.close(); after&&after(); }
     catch(err){ $('#sbm',m.body).textContent=errText(err); busy(b,false); } });
 }
