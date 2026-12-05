@@ -22,7 +22,7 @@ begin
                      and m.extra->>'from_staff' = s.id::text and m.created_at > coalesce(since, '-infinity'::timestamptz)), 0) amt
             from public.motor_staff s
            where s.site_id = sid and s.id <> sf.id and s.role = 'collector'
-             and (s.is_active or exists (select 1 from public.motor_moves m where m.staff_id = sf.id and m.extra->>'type' = 'staff_receive'
+             and ((s.is_active and s.can_collect) or exists (select 1 from public.motor_moves m where m.staff_id = sf.id and m.extra->>'type' = 'staff_receive'
                                           and m.extra->>'from_staff' = s.id::text and m.created_at > coalesce(since, '-infinity'::timestamptz)))) x;
   return jsonb_build_object('staff', sf.name, 'since', since, 'total', round(tot,2), 'carried', round(carried,2),
                             'own', round(tot - ps, 2), 'parts', parts);
