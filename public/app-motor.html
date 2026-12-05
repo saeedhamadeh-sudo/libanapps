@@ -4421,7 +4421,7 @@ function billTicket(o){
 function printMode(){ var d=/android/i.test(navigator.userAgent)?'rawbt':'browser'; return lsGet('motor_print',d); }
 var PAPER_OVR=null;
 // الموظفين (غير المدير) طابعتهم 58 ملم دايماً
-function paperW(){ if(ME&&!ME.is_admin) return 384; if(PAPER_OVR) return PAPER_OVR==='80'?576:384; return lsGet('motor_paper','58')==='80'?576:384; }
+function paperW(){ if(ME&&!ME.is_admin) return 384; if(PAPER_OVR) return PAPER_OVR==='80'?576:384; return lsGet('motor_paper',ME&&ME.is_admin?'80':'58')==='80'?576:384; }
 var IMG_CACHE={};
 function loadImg(src){ if(IMG_CACHE[src]) return Promise.resolve(IMG_CACHE[src]);
   return new Promise(function(res){ var done=false, im=new Image(); var fin=function(v){ if(done) return; done=true; if(v) IMG_CACHE[src]=v; res(v); };
@@ -4446,7 +4446,11 @@ async function renderTicket(T){
   for(var i=0;i<T.length;i++){ var l=T[i], s=l.s||22, lh=Math.round(s*1.5);
     if(l.img){ var im=await loadImg(l.img); if(im&&im.width){ im=trimImg(im); var mh=Math.round(W*0.5), h=Math.min(mh,im.height*3), w=im.width*h/im.height; if(w>W-pad*2){ w=W-pad*2; h=im.height*w/im.width; } ops.push({img:im,x:(W-w)/2,y:y,w:w,h:h}); y+=h+8; } continue; }
     if(l.hr){ ops.push({hr:1,y:y+6}); y+=16; continue; }
-    if(l.kv){ var vl=wrap(l.kv[1],W*0.6,s,l.b); ops.push({kv:1,k:l.kv[0],v:vl,y:y,s:s,b:l.b,lh:lh}); y+=lh*vl.length; continue; }
+    if(l.kv){ var vl=wrap(l.kv[1],W*0.6,s,l.b); ctx.font=font(s,l.b);
+      var vw=Math.max.apply(null,vl.map(function(v){ return ctx.measureText(v).width; })), kw=ctx.measureText(String(l.kv[0])).width;
+      if(kw+vw+16<=W-pad*2){ ops.push({kv:1,k:[l.kv[0]],v:vl,y:y,vy:y,s:s,b:l.b,lh:lh}); y+=lh*vl.length; }
+      else { var kl=wrap(l.kv[0],W-pad*2,s,l.b); ops.push({kv:1,k:kl,v:vl,y:y,vy:y+lh*kl.length,s:s,b:l.b,lh:lh}); y+=lh*(kl.length+vl.length); }   // الاسم طويل: الرقم بسطر لحالو
+      continue; }
     wrap(l.t,W-pad*2,s,l.b).forEach(function(x){ ops.push({t:x,y:y,s:s,b:l.b,c:l.c}); y+=lh; });
   }
   y+=8; cv.width=W; cv.height=Math.ceil(y);
@@ -4455,8 +4459,8 @@ async function renderTicket(T){
     if(o.img){ ctx.drawImage(o.img,o.x,o.y,o.w,o.h); return; }
     if(o.hr){ for(var x=pad;x<W-pad;x+=10) ctx.fillRect(x,o.y,6,2); return; }
     ctx.font=font(o.s,o.b);
-    if(o.kv){ ctx.textAlign=rtl?'right':'left'; ctx.fillText(o.k,rtl?W-pad:pad,o.y);
-      ctx.textAlign=rtl?'left':'right'; o.v.forEach(function(v,i){ ctx.fillText(v,rtl?pad:W-pad,o.y+i*o.lh); }); return; }
+    if(o.kv){ ctx.textAlign=rtl?'right':'left'; o.k.forEach(function(k,i){ ctx.fillText(k,rtl?W-pad:pad,o.y+i*o.lh); });
+      ctx.textAlign=rtl?'left':'right'; o.v.forEach(function(v,i){ ctx.fillText(v,rtl?pad:W-pad,o.vy+i*o.lh); }); return; }
     if(o.c){ ctx.textAlign='center'; ctx.fillText(o.t,W/2,o.y); } else { ctx.textAlign=rtl?'right':'left'; ctx.fillText(o.t,rtl?W-pad:pad,o.y); }
   });
   return cv;
@@ -4915,7 +4919,7 @@ async function openStatement(cid){
       '<div class="tw"><table><thead><tr><th>'+esc(t('date'))+'</th><th>'+esc(t('type'))+'</th><th></th><th>'+esc(t('debit'))+'</th><th>'+esc(t('creditc'))+'</th><th>'+esc(t('running'))+'</th><th>'+esc(t('photo'))+'</th><th>'+esc(t('by'))+'</th><th></th>'+(adm?'<th></th>':'')+'</tr></thead><tbody>'+
       (rows.join('')||'<tr><td colspan="10" class="muted">'+esc(t('no_results'))+'</td></tr>')+'</tbody></table></div>')+
       '<div class="row" style="margin-top:10px">'+(waHere()?'<button class="btn wa sm" id="swa">'+esc(t('send_wa'))+'</button>':'')+'<span class="muted">'+esc(t('print'))+':</span>'+
-        (isAdmin()?['58','80']:['58']).map(function(w){ var def=!isAdmin()||lsGet('motor_paper','58')===w; return '<button class="btn '+(def?'':'alt')+' sm" data-spw="'+w+'">'+w+' '+esc(t('mm'))+'</button>'; }).join('')+
+        (isAdmin()?['58','80']:['58']).map(function(w){ var def=!isAdmin()||lsGet('motor_paper','80')===w; return '<button class="btn '+(def?'':'alt')+' sm" data-spw="'+w+'">'+w+' '+esc(t('mm'))+'</button>'; }).join('')+
         (isAdmin()?'<button class="btn alt sm" id="spa4">A4</button>':'')+'</div>'+
       (adm?'<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><button class="btn warn sm" id="sdisc">🏷️ '+esc(t('sd_btn'))+'</button><button class="btn danger sm" id="sbv">🗑️ '+esc(t('bv_btn'))+'</button></div>':'');
     if($('#sdisc',m.body)) $('#sdisc',m.body).addEventListener('click',function(){ stmtDiscount(c,load); });
@@ -6009,7 +6013,7 @@ VIEWS.settings=async function(main){
       try{ SITE=await call('motor_settings_save',{p_data:d}); msg.className='okmsg'; msg.textContent=t('saved'); paintShell(); }catch(e){ msg.className='err'; msg.textContent=errText(e); } busy(b,false); }); }
   function pmTog(){ var v=$('#pmode',main).value; $('#blebox',main).classList.toggle('hidden',v!=='ble'); $('#rawhint',main).classList.toggle('hidden',v!=='rawbt');
     $('#blename',main).textContent=lsGet('motor_ble_name','')?t('ble_cur',{n:lsGet('motor_ble_name','')}):''; }
-  $('#pmode',main).value=pm; $('#ppw',main).value=isAdmin()?lsGet('motor_paper','58'):'58'; pmTog();
+  $('#pmode',main).value=pm; $('#ppw',main).value=isAdmin()?lsGet('motor_paper','80'):'58'; pmTog();
   $('#pmode',main).addEventListener('change',function(){ lsSet('motor_print',this.value); pmTog(); });
   $('#ppw',main).addEventListener('change',function(){ lsSet('motor_paper',this.value); });
   $('#blech',main).addEventListener('change',function(){ lsSet('motor_ble_chunk',this.value); });
