@@ -1704,7 +1704,7 @@ var D={
  md_debt_h:['الديون','Debts','Dettes'], md_debt_h2:['تفصيل الديون بالنسبة للدورة المعروضة (الدورة الي قبل الي عم تجبيها).','Debt breakdown relative to the shown cycle (the one before what you are collecting).','Répartition des dettes par rapport au cycle affiché.'],
  md_debt_cycle:['ديون دورة {m} بعد التحصيل','{m} cycle debt after collection','Dette du cycle {m} après recouvrement'], md_debt_cycle_s:['بدون المعدومة وبدون الأشهر السابقة · {n} زبون','Excl. bad debt & earlier months · {n} customers','Hors créances irrécouvrables et mois antérieurs · {n} clients'],
  md_debt_before:['ديون الأشهر السابقة (قبل {m})','Earlier months debt (before {m})','Dette des mois antérieurs (avant {m})'], md_debt_before_s:['بدون المعدومة · {n} زبون','Excl. bad debt · {n} customers','Hors créances irrécouvrables · {n} clients'],
- md_debt_bad:['ديون معدومة','Bad debt','Créances irrécouvrables'], md_debt_s:['{n} زبون','{n} customers','{n} clients'],
+ md_debt_bad:['ديون معدومة','Bad debt','Créances irrécouvrables'], md_debt_all:['مجموع كل الديون','All debts total','Total de toutes les dettes'], md_debt_s:['{n} زبون','{n} customers','{n} clients'],
  md_bad:['ديون معدومة','Bad debts','Créances irrécouvrables'], md_credit:['رصيد للزبائن (دفع مسبق)','Customer credit (prepaid)','Crédit clients (prépayé)'],
  md_sales:['مجموع المبيعات الشهرية','Monthly sales total','Total des ventes du mois'], md_sales_s:['{n} فاتورة مبيع (بدون إعادة الوصل)','{n} sales (excl. reconnection)','{n} ventes (hors reconnexion)'],
  md_rec:['إعادة وصل الخط','Line reconnection','Reconnexion de ligne'], md_rec_s:['{n} مرة','{n} times','{n} fois'],
@@ -6665,7 +6665,7 @@ async function frCanvas(doc,debt){
   secs.push({h:t('fr_income'),rows:doc.income.map(function(x){ return [x.l,fmtN(x.a,2),cur]; }),tot:[t('fr_total'),fmtN(T.inc,2),cur]});
   secs.push({h:t('fr_exp'),rows:doc.expenses.map(function(x){ return [x.l,fmtN(x.a,2),cur]; }),tot:[t('fr_total'),fmtN(T.exp,2),cur]});
   frLbl(doc); secs.push({h:t('fr_bal'),rows:[[doc.inc_label,fmtN(T.inc,2),cur],[doc.exp_label,fmtN(T.exp,2),cur],[doc.cur_label+(T.cur<0?' '+t('fr_deficit'):''),(T.cur<0?'- ':'')+fmtN(Math.abs(T.cur),2),cur]],bold:true});
-  if(debt&&debt.length) secs.push({h:t('md_debt_h'),rows:debt.map(function(r){ return [r[0],fmtN(r[1],2),cur]; })});
+  if(debt&&debt.length) secs.push({h:t('md_debt_h'),rows:debt.map(function(r){ return [r[0],fmtN(r[1],2),cur]; }),tot:[t('md_debt_all'),fmtN(debt.total||0,2),cur]});
   secs.push({h:doc.open_title,rows:doc.opening.map(function(x){ return [x.l,String(x.v||''),'']; }),left:true,gap:110});
   var top=logo?300:120, H=top+120; secs.forEach(function(s){ H+=(s.gap||60)+rowH*(1+s.rows.length)+(s.tot?rowH:0); }); H+=260; H=Math.max(H,Math.round(W*1.4142));
   var cv=document.createElement('canvas'); cv.width=W; cv.height=H; var x=cv.getContext('2d');
@@ -6788,6 +6788,7 @@ VIEWS.finrep=async function(main){
   var doc=frLbl(a.saved&&a.saved.data&&a.saved.data.income?a.saved.data:frAuto(a,per)), dirty=false;
   var DEBT=null; if(featExt()){ try{ DEBT=await call('motor_month_detail',{p_period:per}); }catch(e){} }
   function debtData(){ if(!DEBT) return null; return [[t('md_debt_cycle',{m:monthName(per,true)}),n2((DEBT.debt_cycle_nb||{}).unpaid)],[t('md_debt_before',{m:monthName(per,true)}),n2((DEBT.debt_before_nb||{}).unpaid)],[t('md_debt_bad'),n2((DEBT.debt||{}).bad_amount)]]; }
+  function debtAll(){ return DEBT?n2((DEBT.debt||{}).amount)+n2((DEBT.debt||{}).bad_amount):0; }
   var cur=SITE.cur_label||sym(mainCur());
   main.innerHTML='<div class="card"><p class="muted" style="margin:0">'+esc(t('fr_hint'))+'</p>'+(SITE.logo_url?'':'<p class="err" style="margin:6px 0 0">'+esc(t('fr_no_logo'))+'</p>')+'</div>'+
     '<div class="toolbar"><input type="month" id="frp" value="'+esc(per)+'" style="flex:0 1 180px"><span id="frst" class="muted"></span><span class="sp"></span>'+
@@ -6810,7 +6811,7 @@ VIEWS.finrep=async function(main){
         [['inc','inc_label'],['exp','exp_label'],['cur','cur_label']].map(function(z){
           return '<tr><td>'+inp(doc[z[1]],z[1])+'</td><td class="num"><input type="number" step="0.01" inputmode="decimal" data-ov="'+z[0]+'" style="text-align:end;max-width:170px;font-weight:700"> <span class="muted">'+esc(cur)+'</span></td>'+
             '<td style="width:34px"><button class="btn ghost sm" data-rs="'+z[0]+'" title="'+esc(t('fr_reset'))+'">↺</button></td></tr>'; }).join('')+'</tbody></table>'+
-      (debtData()?'<table class="frt"><thead><tr><th colspan="3">💳 '+esc(t('md_debt_h'))+'</th></tr></thead><tbody>'+debtData().map(function(r){ return '<tr><td>'+esc(r[0])+'</td><td class="num">'+esc(money(r[1]))+'</td><td></td></tr>'; }).join('')+'</tbody></table>':'')+
+      (debtData()?'<table class="frt"><thead><tr><th colspan="3">💳 '+esc(t('md_debt_h'))+'</th></tr></thead><tbody>'+debtData().map(function(r){ return '<tr><td>'+esc(r[0])+'</td><td class="num">'+esc(money(r[1]))+'</td><td></td></tr>'; }).join('')+'<tr class="frtot"><td><b>'+esc(t('md_debt_all'))+'</b></td><td class="num"><b>'+esc(money(debtAll()))+'</b></td><td></td></tr></tbody></table>':'')+
       '<div style="margin-top:6px">'+inp(doc.open_title,'open_title','frti2')+'</div>'+sec('opening','',doc.opening,false).replace('<thead><tr><th colspan="3"></th></tr></thead>','')+
       '<div class="frsign">'+inp(doc.sign,'sign')+inp(doc.date,'date')+'</div>';
     totals(); status(); }
@@ -6831,7 +6832,7 @@ VIEWS.finrep=async function(main){
   $('#frs',main).addEventListener('click',async function(){ var b=this; busy(b,true,t('saving'));
     try{ doc.cur_balance=frTotals(doc).cur; await call('motor_fin_save',{p_period:per,p_data:doc}); a.saved={data:doc,by:ME.name,at:new Date().toISOString()}; dirty=false; status(); toast(t('saved')); }
     catch(err){ toast(errText(err),'e'); } busy(b,false); });
-  async function out(kind,b){ busy(b,true); try{ var cv=await frCanvas(doc,debtData()), name='report-'+SLUG+'-'+per;
+  async function out(kind,b){ busy(b,true); try{ var dd=debtData(); if(dd) dd.total=debtAll(); var cv=await frCanvas(doc,dd), name='report-'+SLUG+'-'+per;
       if(kind==='pdf') downloadBlob(canvasToPdf(cv,595.28),name+'.pdf');
       else await new Promise(function(res){ cv.toBlob(function(bl){ downloadBlob(bl,name+'.png'); res(); },'image/png'); }); }
     catch(err){ toast(errText(err),'e'); } busy(b,false); }
