@@ -6736,7 +6736,12 @@ VIEWS.mdetail=async function(main){
       setTimeout(function(){ var i=$('#mdv',m.body); i.focus(); i.select(); },50);
       m.foot.addEventListener('click',async function(ev){ if(ev.target.closest('[data-x]')) return m.close(); var b=ev.target.closest('[data-s],[data-r]'); if(!b) return; var v=null;
         if(b.hasAttribute('data-s')){ v=n2(String($('#mdv',m.body).value).replace(',','.')); if(!isFinite(v)){ $('#mdm',m.body).textContent=t('e_bad_amount'); return; } }
-        busy(b,true); try{ await call('motor_mrep_fix_set',{p_period:per,p_key:k,p_value:v}); toast(t('saved'),'s'); m.close(); go('mdetail'); }catch(err){ $('#mdm',m.body).textContent=errText(err); busy(b,false); } });
+        var R=function(x){ return Math.round(x*100)/100; }, fixes={}; fixes[k]=v;
+        if(featExt()&&v!=null){   // عين وزين: التعديل بيلحق الخانات المرتبطة
+          if(k==='coll'){ fixes.unp=R(val('bills')-v); fixes.cm=v; }
+          else if(k==='unp'){ fixes.coll=R(val('bills')-v); fixes.cm=R(val('bills')-v); }
+          else if(k==='bills'){ fixes.unp=R(v-val('coll')); } }
+        busy(b,true); try{ for(var fk in fixes){ await call('motor_mrep_fix_set',{p_period:per,p_key:fk,p_value:fixes[fk]}); } toast(t('saved'),'s'); m.close(); go('mdetail'); }catch(err){ $('#mdm',m.body).textContent=errText(err); busy(b,false); } });
       return; }
     var g=e.target.closest('[data-mdk]'); if(g) mdList(g.dataset.mdk); });
   async function mdList(k){
