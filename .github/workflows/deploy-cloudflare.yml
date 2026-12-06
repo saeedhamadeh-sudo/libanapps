@@ -1,0 +1,29 @@
+name: Deploy to Cloudflare (Worker + site)
+
+# نشر تلقائي: كل دفعة على main بتغيّر الكود أو ملفّات الموقع بتنشر الـWorker والأصول.
+# المتغيّرات العادية من wrangler.toml، والأسرار (SUPABASE_SERVICE_KEY…) محفوظة بلوحة Cloudflare
+# وما بتضيع مع النشر. يلزم فقط سرّ واحد بالريبو: CLOUDFLARE_API_TOKEN.
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'android/**'
+      - 'offline/**'
+      - 'db/**'
+      - '**/*.md'
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-cloudflare
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy with Wrangler
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: 08e240ed50582459acd86770aff8e187
