@@ -3090,6 +3090,7 @@ async function enter(quiet){
     var gdq=(location.search.match(/[?&]gd=([a-z_]+)/)||[])[1];
     if(gdq){ try{ history.replaceState(null,'',location.pathname); }catch(e){} toast(gdq==='ok'?'☁️ '+t('gd_res_ok'):gdq==='no_scope'?t('gd_e_scope'):t('gd_res_bad')+' ('+gdq+')',gdq==='ok'?'s':'e'); go('settings'); }
     else go(lsGet('motor_tab:'+SLUG, ME.role==='collector'?'read':'dash'));
+    if(SITE && SITE.wa_fee_notice && ME && ME.is_admin) waFeeNotice();
     return true;
   }catch(e){ if(!quiet && !isAuthErr(e)) gate('<div class="err">'+esc(errText(e))+'</div>',true); return false; }
 }
@@ -3161,6 +3162,26 @@ var TABS=[
 ];
 var WA_PENDING=0, WA_INV=0;
 function featExt(){ return !!(SITE&&SITE.feat_ext); }   // ميزات خاصة بعين وزين فقط
+// تنبيه دفع فروقات واتساب الرسمي — لعين وزين فقط، للمدير/المدير الأساسي عند تسجيل الدخول
+function waFeeNotice(){
+  if(waFeeNotice._shown) return; waFeeNotice._shown=true;
+  var ar='يجب تسديد فروقات اشتراك واتساب الرسمي (WhatsApp Business API) السابقة خلال 3 أيام، وذلك لتجنّب حظر الرقم 78723759 وتفادي توقّف إرسال إشعارات الدفع والتذكير وإرسال قيمة الفاتورة.';
+  var en='Please settle the outstanding balance of your previous official WhatsApp (WhatsApp Business API) subscription within 3 days, to avoid the number 78723759 being banned and to prevent interruption of payment notifications, reminders and invoice-amount messages.';
+  var ov=document.createElement('div'); ov.className='ov';
+  ov.innerHTML='<div class="modal" role="alertdialog" aria-modal="true" style="max-width:470px;text-align:center;border-top:6px solid #dc2626;overflow:hidden">'+
+    '<div style="font-size:52px;line-height:1;margin:18px 0 4px">⚠️</div>'+
+    '<h3 style="margin:0 16px 2px;color:#dc2626;font-size:20px;font-weight:800">تنبيه هام · Important Notice</h3>'+
+    '<div style="padding:10px 22px 2px">'+
+      '<p dir="rtl" lang="ar" style="margin:0 0 14px;font-size:15.5px;line-height:2;font-weight:600;color:var(--fg,#111)">'+ar+'</p>'+
+      '<p dir="ltr" lang="en" style="margin:0;font-size:12.5px;line-height:1.7;color:#64748b">'+en+'</p>'+
+    '</div>'+
+    '<div style="padding:18px 22px 20px"><button class="btn" id="waFeeOk" style="min-width:150px;background:#dc2626;border-color:#dc2626;color:#fff;font-size:16px;font-weight:700;padding:11px 22px">موافق · OK</button></div>'+
+  '</div>';
+  document.body.appendChild(ov); document.body.classList.add('lock');
+  function close(){ ov.remove(); if(!$('.ov')) document.body.classList.remove('lock'); }
+  $('#waFeeOk',ov).addEventListener('click',close);
+  setTimeout(function(){ try{ $('#waFeeOk',ov).focus(); }catch(e){} },60);
+}
 function visibleTabs(){ return TABS.filter(function(x){ return (!x.admin||isAdmin())&&(!x.main||(ME&&ME.is_main))&&(!x.feat||(SITE&&SITE['feat_'+x.feat]))&&(!x.p||x.p.split('|').some(function(q){ return can(q); })); }); }
 /* اسم نوع الحركة بكشف الحساب — الحركات المستوردة بتنعرض بوصفها الحقيقي، مش «تسوية» */
 function kindLbl(r){ if(r.t==='pay') return t('k_pay'); var n=String(r.note||'').trim();

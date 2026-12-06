@@ -1132,7 +1132,8 @@ function subLinks(s){
               'href="/l/'+encodeURIComponent(s.ref_slug)+'">عرض الصفحة</a> ' : '')+
           (s.product_code==='motor' && s.ref_slug
             ? '<a class="btn alt sm" style="text-decoration:none" target="_blank" '+
-              'href="/portal-motor/'+encodeURIComponent(s.ref_slug)+'">افتح البرنامج</a> ' : '')+
+              'href="/portal-motor/'+encodeURIComponent(s.ref_slug)+'">افتح البرنامج</a> '+
+              '<button class="btn dg sm" data-wafee="'+s.ref_slug+'" title="تنبيه فروقات اشتراك الواتساب — يظهر للمدير عند الدخول؛ أطفئه عند الدفع">⚠️ تنبيه واتساب</button> ' : '')+
           (s.product_code==='trade'
             ? '<a class="btn alt sm" style="text-decoration:none" target="_blank" '+
               'href="/trade?c='+encodeURIComponent(s.client_id)+'">افتح البرنامج</a> ' : '')+
@@ -1217,6 +1218,14 @@ async function subAction(e){
   var b=e.target.closest('button'); if(!b) return;
   if(b.dataset.setdate){ await subSetDate(b); return; }
   if(b.dataset.saveinfo){ await subSaveInfo(b); return; }
+  if(b.dataset.wafee){
+    if(!confirm('تبديل حالة «تنبيه فروقات اشتراك الواتساب» لهذا الزبون؟\n\nعند التشغيل: يظهر تنبيه للمدير/المدير الأساسي عند تسجيل الدخول.\nأطفئه عند استلام الدفع.')) return;
+    b.disabled=true;
+    var wr=await sb.rpc('super_motor_wa_fee',{p_slug:b.dataset.wafee});
+    b.disabled=false;
+    if(wr.error){ alert('لم ينجح: '+wr.error.message); return; }
+    alert('تنبيه فروقات الواتساب الآن: '+((wr.data&&wr.data.on)?'مُفعّل ✅ (يظهر للزبون عند الدخول)':'مُطفأ ⛔ (لن يظهر)')); return;
+  }
   if(b.dataset.x){
     var sObj0=SUBS.find(function(x){return x.id===b.dataset.x});
     var dd=Number(b.dataset.d);
