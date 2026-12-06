@@ -3331,6 +3331,7 @@ VIEWS.dash=async function(main){
       (ME.is_main?edStat(stat(t('st_cash_today')+(d.cash_today_fixed?' ✍️':''), money(d.cash_today),'cash'),'ctd'):stat(t('st_cash_today'), money(d.cash_today),mine?'cstmt':'cash'))+
       stat(t('st_whish_today'), money(d.whish_today),mine?'cstmt':'whish')+
       (ME.is_main&&featExt()?edStat(stat(t('st_month'), money(d.collected_month),'report'),'mcol'):stat(t('st_month'), money(d.collected_month),mine?'cstmt':'report'))+
+      (d.cash_box_now!=null?stat(t('cash_bal'), money(d.cash_box_now),'cash'):'')+
       (d.my_cash_in_hand!=null?stat(t('st_hand'), money(d.my_cash_in_hand)):'')+
     '</div>'+(isAdmin()&&!ME.is_main?'<div id="dbp"></div>':'')+(ME.role==='collector'&&can('read')?windowNote():'')+
     '<div class="la-foot" dir="ltr" style="text-align:center;color:#94a3b8;font-size:12px;line-height:1.7;margin:28px 0 8px">Copyright © LibanApps<br>Saeed Hmadeh — <a href="tel:+9613044010" style="color:inherit">+961 3 044 010</a></div>';
@@ -3736,7 +3737,7 @@ VIEWS.cash=async function(main){
     function kv(k,base){ return KX[k]!=null?n2(KX[k]):base; }
     function kst(k,label,base){ var v=kv(k,base);
       return '<div class="stat"><span>'+(kEd?'<button class="btn ghost sm" data-kfe="'+k+'" data-kfb="'+base+'" title="'+esc(t('md_edit'))+'" style="padding:0 6px;margin-inline-end:4px">\u270f\ufe0f</button>':'')+esc(label)+'</span><b class="num">'+esc(money(v))+'</b></div>'; }
-    box.innerHTML='<div class="stats">'+kst('opening',t('opening'),d.opening)+kst('credit',t('creditc'),inn)+kst('debit',t('debit'),out)+kst('bal',t('cash_bal'),d.balance_now)+'</div>'+
+    box.innerHTML='<div class="stats">'+kst('opening',t('opening'),d.opening)+kst('credit',t('creditc'),inn)+kst('debit',t('debit'),out)+stat(t('cash_bal'),money(kv('opening',d.opening)+n2(d.collected_month)))+'</div>'+
       (d.last_close?'<div class="muted" style="margin-bottom:8px">🔒 '+esc(t('last_close',{at:dt(d.last_close.at),by:d.last_close.by}))+'</div>':'')+
       '<div class="tw"><table><thead><tr><th>'+esc(t('date'))+'</th><th>'+esc(t('type'))+'</th><th>'+esc(t('by'))+'</th><th>'+esc(t('creditc'))+'</th><th>'+esc(t('debit'))+'</th><th>'+esc(t('running'))+'</th></tr></thead><tbody>'+
       (trs.join('')||'<tr><td colspan="6" class="muted">'+esc(t('no_results'))+'</td></tr>')+'</tbody></table></div>';
