@@ -524,6 +524,18 @@ td .btn{margin:2px 0}
       <div class="msg" id="chLMsg"></div>
     </div>
 
+    <div class="modal hidden" id="chDateModal">
+    <div class="panel md-box" style="max-width:480px">
+      <div class="md-head"><h3 style="margin:0;flex:1">تاريخ الاشتراك</h3><button class="btn alt sm" id="chDateClose">✕ إغلاق</button></div>
+      <p class="muted" id="chDateWho" style="margin:0 0 6px"></p>
+      <input type="hidden" id="chDateSub">
+      <div class="g3"><div><label>من تاريخ</label><input type="date" id="chDateFrom"></div><div><label>إلى تاريخ</label><input type="date" id="chDateTo"></div></div>
+      <p class="muted" style="margin:6px 0 0">الاشتراك يبقى فعّالاً حتى نهاية يوم «إلى تاريخ». إذا كان التاريخ قد مضى يُقفل التطبيق عند الزبون.</p>
+      <div class="acts"><button class="btn" id="chDateSave">حفظ</button></div>
+      <div class="msg" id="chDateMsg"></div>
+    </div>
+    </div>
+
     <div class="modal hidden" id="chDebtModal">
     <div class="panel md-box" style="max-width:480px">
       <div class="md-head"><h3 style="margin:0;flex:1">الاستحقاق السابق لتفعيل واتساب</h3><button class="btn alt sm" id="chDebtClose">✕ إغلاق</button></div>
@@ -1747,7 +1759,7 @@ async function loadChatSubs(){
       if(Number(x.debt_paid)>0) dc+='<div class="muted">دُفع '+Number(x.debt_paid)+' $</div>';
       dc+='<div><button class="btn alt sm" data-chdebt="'+ix+'">تعديل</button></div>';
       return '<tr><td>'+esc(x.client||'—')+'<div class="muted">'+esc(x.business||'')+(x.phone?' · '+esc(x.phone):'')+'</div></td>'+
-        '<td>'+st+(x.sub_id?'<div class="muted">بدأ '+new Date(x.sub_at).toLocaleDateString('en-GB')+' · '+(Number(x.price)||0)+' $</div>':'')+'</td>'+
+        '<td>'+st+(x.sub_id?'<div class="muted">من '+new Date(x.starts_at||x.sub_at).toLocaleDateString('en-GB')+' إلى '+ed+' · '+(Number(x.price)||0)+' $</div><div><button class="btn alt sm" data-chdate="'+ix+'">📅 تعديل التاريخ</button></div>':'')+'</td>'+
         '<td>'+dc+'</td>'+
         '<td>'+(x.inbox?esc(x.inbox)+'<div class="muted">'+x.users+' مستخدم · '+x.chats+' محادثة</div>':'<span class="muted">لم يُنشأ بعد</span>')+'</td>'+
         '<td class="muted">'+(x.last_at?new Date(x.last_at).toLocaleString('en-GB',{dateStyle:'short',timeStyle:'short'}):'—')+'</td>'+
@@ -1782,6 +1794,7 @@ $('#chTbl').addEventListener('click',async function(e){
     var r2=await sb.from('subscriptions').delete().eq('id',b.dataset.chdel);
     if(r2.error){ alert('فشل الحذف: '+r2.error.message); return; }
   }else if(b.dataset.chgive){ await chatGrant(b.dataset.chgive,b.dataset.who); return;
+  }else if(b.dataset.chdate!==undefined){ chDateOpen(CHAT_ROWS[+b.dataset.chdate]); return;
   }else if(b.dataset.chdebt!==undefined){ chDebtOpen(CHAT_ROWS[+b.dataset.chdebt]); return;
   }else if(b.dataset.chyear){
     var base=b.dataset.exp&&new Date(b.dataset.exp)>new Date()?new Date(b.dataset.exp):new Date();
@@ -1791,6 +1804,25 @@ $('#chTbl').addEventListener('click',async function(e){
     if(r3.error){ alert('لم يُمدّد: '+r3.error.message); return; }
   }
   await loadChatSubs(); if(typeof loadSubs==='function') loadSubs();
+});
+function ymd(d){ d=new Date(d); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function chDateOpen(row){
+  $('#chDateSub').value=row.sub_id; $('#chDateWho').textContent=(row.client||'')+(row.business?' — '+row.business:'');
+  $('#chDateFrom').value=ymd(row.starts_at||row.sub_at); $('#chDateTo').value=ymd(row.expires_at);
+  $('#chDateMsg').className='msg'; $('#chDateMsg').textContent='';
+  $('#chDateModal').classList.remove('hidden');
+}
+$('#chDateClose').addEventListener('click',function(){ $('#chDateModal').classList.add('hidden'); });
+$('#chDateSave').addEventListener('click',async function(){
+  var m=$('#chDateMsg'), f=$('#chDateFrom').value, to=$('#chDateTo').value;
+  if(!f||!to){ m.className='msg e'; m.textContent='اختر التاريخين'; return; }
+  var fs=new Date(f+'T00:00:00'), te=new Date(to+'T23:59:59');
+  if(te<=fs){ m.className='msg e'; m.textContent='«إلى تاريخ» يجب أن يكون بعد «من تاريخ»'; return; }
+  this.disabled=true; m.className='msg'; m.textContent='جارٍ الحفظ…';
+  var r=await sb.from('subscriptions').update({starts_at:fs.toISOString(),expires_at:te.toISOString()}).eq('id',$('#chDateSub').value).select('id');
+  this.disabled=false;
+  if(r.error||!r.data||!r.data.length){ m.className='msg e'; m.textContent='لم يُحفظ: '+(r.error?r.error.message:'لا صلاحية'); return; }
+  $('#chDateModal').classList.add('hidden'); await loadChatSubs(); if(typeof loadSubs==='function') loadSubs();
 });
 function chDebtOpen(row){
   var sel=$('#chDebtClient');
