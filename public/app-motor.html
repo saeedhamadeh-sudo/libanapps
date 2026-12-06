@@ -6282,12 +6282,25 @@ VIEWS.guide=async function(main){
 };
 VIEWS.report=async function(main){
   if(!RF.period) RF.period=SITE.bill_period;
-  var d=await call('motor_month_report',{p_period:RF.period});
+  var d=await call('motor_month_report',{p_period:RF.period}), RX=d.fix||{};
   var tot={kwh:0,inv:0,paid:0,wh:0,bal:0,read:0,st:0,oth:0}; d.rows.forEach(function(r){ tot.st+=n2(r.balance_start); tot.oth+=n2(r.other); tot.kwh+=n2(r.kwh); tot.inv+=n2(r.invoiced); tot.paid+=n2(r.paid); tot.wh+=n2(r.paid_whish); tot.bal+=n2(r.balance_end); if(r.cur_value!=null) tot.read++; });
+  var rEd=ME.is_main&&featExt();
+  function rv(k,base){ return RX[k]!=null?n2(RX[k]):base; }
+  function rst(k,label,base,mon,sub){ var v=rv(k,base);
+    return '<div class="stat">'+'<span>'+(rEd?'<button class="btn ghost sm" data-rme="'+k+'" title="'+esc(t('md_edit'))+'" style="padding:0 6px;margin-inline-end:4px">✏️</button>':'')+esc(label)+'</span><b class="num">'+esc(mon?money(v):(fmtN(v)+(sub?' '+sub:'')))+'</b></div>'; }
   main.innerHTML='<div class="toolbar"><input type="month" id="rp" value="'+esc(d.period)+'" style="flex:0 1 180px"><b>'+esc(monthName(d.period,true))+'</b><span class="sp"></span>'+
     '<button class="btn ok" id="rx">📊 '+esc(t('export_xlsx'))+'</button><button class="btn alt" id="rpdf">📄 PDF</button></div>'+
-    '<div class="stats">'+stat(t('read_of',{a:tot.read,b:d.rows.length}),fmtN(tot.kwh)+' '+t('kwh'))+stat(t('rep_bal_start'),money(tot.st))+stat(t('inv_amount'),money(tot.inv))+(Math.abs(tot.oth)>0.005?stat(t('rep_other'),money(tot.oth)):'')+stat(t('paid'),money(tot.paid))+stat(t('whish'),money(tot.wh))+stat(t('rep_bal_end'),money(tot.bal))+'</div>'+
+    '<div class="stats">'+
+      (rEd?rst('rep_kwh',t('read_of',{a:tot.read,b:d.rows.length}),tot.kwh,false,t('kwh')):stat(t('read_of',{a:tot.read,b:d.rows.length}),fmtN(tot.kwh)+' '+t('kwh')))+
+      rst('rep_st',t('rep_bal_start'),tot.st,true)+rst('rep_inv',t('inv_amount'),tot.inv,true)+
+      ((rEd||Math.abs(tot.oth)>0.005)?rst('rep_oth',t('rep_other'),tot.oth,true):'')+
+      rst('rep_paid',t('paid'),tot.paid,true)+rst('rep_whish',t('whish'),tot.wh,true)+rst('rep_bal',t('rep_bal_end'),tot.bal,true)+
+    '</div>'+
     '<div class="tw" id="rtw"></div>';
+  if(rEd){ var RLBL={rep_kwh:t('kwh'),rep_st:t('rep_bal_start'),rep_inv:t('inv_amount'),rep_oth:t('rep_other'),rep_paid:t('paid'),rep_whish:t('whish'),rep_bal:t('rep_bal_end')};
+    var RBASE={rep_kwh:tot.kwh,rep_st:tot.st,rep_inv:tot.inv,rep_oth:tot.oth,rep_paid:tot.paid,rep_whish:tot.wh,rep_bal:tot.bal};
+    main.addEventListener('click',function(e){ var b=e.target.closest('[data-rme]'); if(!b) return; e.stopPropagation(); var k=b.dataset.rme;
+      editMrep(k,RF.period,rv(k,RBASE[k]),RLBL[k],function(){ go('report'); }); }); }
   var R=reportRows(d);
   $('#rtw',main).innerHTML='<table><thead><tr>'+R[0].map(function(h){return '<th>'+esc(h)+'</th>'}).join('')+'</tr></thead><tbody>'+
     R.slice(1).map(function(r){ return '<tr>'+r.map(function(v,i){ return '<td'+(i>=8?' class="num"':'')+'>'+esc(typeof v==='number'?(i>=11?money(v):fmtN(v)):v)+'</td>'; }).join('')+'</tr>'; }).join('')+'</tbody></table>';
