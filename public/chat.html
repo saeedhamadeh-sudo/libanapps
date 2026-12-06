@@ -128,11 +128,25 @@ var L={
  hist_note:['يُجلب ما يحتفظ به WhatChimp من رسائل (حتى 300 رسالة لكل محادثة).','Fetches what WhatChimp keeps (up to 300 messages per chat).','Récupère ce que WhatChimp conserve (300 messages max par conversation).'],
  e_no_license:['هذا الحساب غير مشترك في LibanApps Chat','This account has no LibanApps Chat subscription','Ce compte n’a pas d’abonnement LibanApps Chat'],
  lic_t:['يجب الاشتراك أولاً','Subscription required','Abonnement requis'],
- lic_d:['لاستخدام LibanApps Chat يجب شراء البرنامج مرة واحدة. ادفع عبر Whish ثم ارجع إلى التطبيق.','To use LibanApps Chat, buy it once. Pay with Whish, then come back to the app.','Pour utiliser LibanApps Chat, achetez-le une fois via Whish, puis revenez à l’application.'],
+ lic_d:['لاستخدام LibanApps Chat يجب الاشتراك السنوي. ادفع عبر Whish ثم ارجع إلى التطبيق.','To use LibanApps Chat you need a yearly subscription. Pay with Whish, then come back to the app.','Pour utiliser LibanApps Chat, un abonnement annuel est nécessaire. Payez via Whish, puis revenez à l’application.'],
+ lic_exp_t:['انتهى الاشتراك','Subscription expired','Abonnement expiré'],
+ lic_exp_d:['انتهى اشتراكك في LibanApps Chat بتاريخ {d}. جدّد الاشتراك عبر Whish ثم ارجع إلى التطبيق.','Your LibanApps Chat subscription expired on {d}. Renew with Whish, then come back to the app.','Votre abonnement LibanApps Chat a expiré le {d}. Renouvelez via Whish, puis revenez à l’application.'],
+ lic_sus_t:['الاشتراك موقوف','Subscription suspended','Abonnement suspendu'],
+ lic_sus_d:['تم إيقاف اشتراكك في LibanApps Chat. تواصل مع LibanApps.','Your LibanApps Chat subscription is suspended. Contact LibanApps.','Votre abonnement LibanApps Chat est suspendu. Contactez LibanApps.'],
+ debt_t:['يوجد استحقاق سابق','Previous balance due','Solde antérieur dû'],
+ debt_d:['لا يمكن فتح البرنامج قبل تسديد الاستحقاق السابق لتفعيل واتساب.','The app cannot be opened until the previous WhatsApp activation balance is paid.','L’application ne peut pas être ouverte avant le paiement du solde antérieur d’activation WhatsApp.'],
+ debt_lbl:['استحقاق سابق لتفعيل واتساب','Previous WhatsApp activation balance','Solde antérieur d’activation WhatsApp'],
+ debt_num:['للرقم','for number','pour le numéro'],
+ debt_pay:['ادفع الاستحقاق','Pay the balance','Payer le solde'],
+ debt_then:['بعد تسديد الاستحقاق يظهر لك الاشتراك السنوي.','After paying the balance, the yearly subscription will appear.','Après le paiement du solde, l’abonnement annuel apparaîtra.'],
+ act_until:['الاشتراك مفعّل حتى {d}','Subscription active until {d}','Abonnement actif jusqu’au {d}'],
+ exp_on:['تاريخ انتهاء الاشتراك: {d}','Subscription ends on: {d}','Fin de l’abonnement : {d}'],
+ lic_renew:['جدّد الاشتراك','Renew subscription','Renouveler'],
+ e_suspended:['الاشتراك موقوف — تواصل مع LibanApps','Subscription suspended — contact LibanApps','Abonnement suspendu — contactez LibanApps'],
  lic_buy:['اشترك الآن','Subscribe now','S’abonner'],
- buy_once:['دفعة واحدة — بلا تجديد','one-time — no renewal','paiement unique'],
+ buy_once:['اشتراك سنوي','per year','par an'],
  buy_check:['تحقّق من الدفع','Check payment','Vérifier le paiement'],
- buy_ok:['تم الدفع وتفعيل البرنامج ✓','Payment received — activated ✓','Paiement reçu — activé ✓'],
+ buy_ok:['تم تأكيد الدفع ✓','Payment confirmed ✓','Paiement confirmé ✓'],
  buy_wait:['لم يتم تأكيد الدفع بعد','Payment not confirmed yet','Paiement pas encore confirmé'],
  buy_na:['البرنامج غير متاح للشراء حالياً — تواصل مع LibanApps','Not available for purchase right now — contact LibanApps','Pas disponible à l’achat pour le moment'],
  buy_main:['الشراء متاح للمدير الأساسي فقط','Only the main manager can buy','Seul le gérant principal peut acheter'],
@@ -182,11 +196,12 @@ async function buyCheck(quiet){
   catch(e){ if(e.code==='not_found') setBuy(''); else if(!quiet) toast(errText(e)); }
   return false;
 }
+function fmtDate(d){ try{ return new Date(d).toLocaleDateString(LANG==='ar'?'ar-LB':LANG,{day:'numeric',month:'long',year:'numeric'}); }catch(e){ return ''; } }
 function licView(){
   stopPoll();
   var R=$('#root');
   R.innerHTML='<div class="auth"><div class="card"><div class="brand"><img src="/assets/chat-icon.svg" alt=""><b>'+esc(t('app'))+'</b></div>'+
-    '<div style="font-weight:700;font-size:18px">🔒 '+esc(t('lic_t'))+'</div><p class="muted" style="font-size:14px;line-height:1.7">'+esc(t('lic_d'))+'</p>'+
+    '<div id="lh"><div style="font-weight:700;font-size:18px">🔒 '+esc(t('lic_t'))+'</div></div>'+
     '<div id="lb"><div class="muted" style="font-size:13px">…</div></div>'+
     '<div class="err" id="le"></div>'+
     '<button class="btn ghost full" id="lr" style="margin-top:8px">'+esc(t('buy_check'))+'</button>'+
@@ -196,12 +211,32 @@ function licView(){
   $('#lo').onclick=function(){ rpc('wa_logout',{p_token:TOK}).catch(function(){}); saveTok(''); setBuy(''); boot(); };
   api({op:'buy_info'}).then(function(i){
     if(i.licensed){ boot(); return; }
-    var lb=$('#lb'); if(!lb) return;
-    if(i.price==null){ lb.innerHTML='<div class="muted" style="font-size:14px">'+esc(t('buy_na'))+'</div>'; return; }
-    if(i.role!=='main'){ lb.innerHTML='<div style="font-size:22px;font-weight:800;margin:6px 0">'+i.price+' $</div><div class="muted" style="font-size:14px">'+esc(t('buy_main'))+'</div>'; return; }
-    lb.innerHTML='<div style="font-size:26px;font-weight:800;margin:6px 0">'+i.price+' $ <span class="muted" style="font-size:13px;font-weight:400">'+esc(t('buy_once'))+'</span></div>'+
-      '<button class="btn full" id="lbuy">'+esc(t('lic_buy'))+' — Whish</button>';
-    $('#lbuy').onclick=async function(){ var b=this; b.disabled=true; $('#le').textContent='';
+    var lh=$('#lh'), lb=$('#lb'); if(!lb) return;
+    var debt=Number(i.debt)||0, exp=i.expires_at?fmtDate(i.expires_at):'';
+    var title, desc, status='', html='';
+    if(debt>0){ title=t('debt_t'); desc=t('debt_d'); }
+    else if(i.suspended&&!i.sub_active){ title=t('lic_sus_t'); desc=t('lic_sus_d'); }
+    else if(exp&&!i.sub_active){ title=t('lic_exp_t'); desc=t('lic_exp_d',{d:exp}); }
+    else { title=t('lic_t'); desc=t('lic_d'); }
+    if(i.sub_active&&exp) status='<div style="background:#E8F5EE;color:#146C45;border-radius:10px;padding:10px 12px;font-size:14px;font-weight:600;margin:4px 0 8px">✓ '+esc(t('act_until',{d:exp}))+'</div>';
+    else if(exp) status='<div style="background:#FDECEC;color:#B42318;border-radius:10px;padding:10px 12px;font-size:14px;font-weight:600;margin:4px 0 8px">'+esc(t('exp_on',{d:exp}))+'</div>';
+    lh.innerHTML='<div style="font-weight:700;font-size:18px">🔒 '+esc(title)+'</div><p class="muted" style="font-size:14px;line-height:1.7">'+esc(desc)+'</p>'+status;
+    if(debt>0){
+      html+='<div style="border:1px solid #F3C98B;background:#FFF8EF;border-radius:12px;padding:12px 14px;margin:6px 0">'+
+        '<div style="font-size:14px;font-weight:600">'+esc(t('debt_lbl'))+(i.debt_number?' '+esc(t('debt_num'))+' <span dir="ltr">+'+esc(i.debt_number)+'</span>':'')+'</div>'+
+        '<div style="font-size:26px;font-weight:800;margin:6px 0">'+debt+' $</div></div>';
+      html+=i.role!=='main'?'<div class="muted" style="font-size:14px">'+esc(t('buy_main'))+'</div>':'<button class="btn full" id="lbuy">'+esc(t('debt_pay'))+' — Whish</button>';
+      if(!i.sub_active) html+='<div class="muted" style="font-size:13px;margin-top:8px">'+esc(t('debt_then'))+'</div>';
+    }else if(i.suspended&&!i.sub_active){
+      html='';
+    }else if(i.price==null){
+      html='<div class="muted" style="font-size:14px">'+esc(t('buy_na'))+'</div>';
+    }else{
+      html='<div style="font-size:26px;font-weight:800;margin:6px 0">'+i.price+' $ <span class="muted" style="font-size:13px;font-weight:400">'+esc(t('buy_once'))+'</span></div>';
+      html+=i.role!=='main'?'<div class="muted" style="font-size:14px">'+esc(t('buy_main'))+'</div>':'<button class="btn full" id="lbuy">'+esc(t(exp?'lic_renew':'lic_buy'))+' — Whish</button>';
+    }
+    lb.innerHTML=html;
+    var bb=$('#lbuy'); if(bb) bb.onclick=async function(){ var b=this; b.disabled=true; $('#le').textContent='';
       try{ var r=await api({op:'buy'}); if(r.licensed){ boot(); return; } setBuy(r.id); location.href=r.url; }
       catch(e){ $('#le').textContent=errText(e)+(e.detail?' — '+e.detail:''); b.disabled=false; } };
   }).catch(function(e){ $('#lb').innerHTML=''; $('#le').textContent=errText(e); });
@@ -231,12 +266,12 @@ function loginView(setup){
 }
 
 /* ---------- التطبيق ---------- */
-var ME=null, INBOX=null, USERS=null, CHATS=[], CUR=null, MSGS=[], SINCE=null, Q='', pollA=null, pollB=null, LASTIN={}, PENDING=[];
+var EXP=null, ME=null, INBOX=null, USERS=null, CHATS=[], CUR=null, MSGS=[], SINCE=null, Q='', pollA=null, pollB=null, LASTIN={}, PENDING=[];
 function stopPoll(){ clearInterval(pollA); clearInterval(pollB); pollA=pollB=null; }
 async function boot(){
   stopPoll();
   if(!TOK) return loginView(false);
-  try{ var d=await rpc('wa_me',{p_token:TOK}); ME=d.me; INBOX=d.inbox; USERS=d.users; }catch(e){ if(!TOK) return; if(e&&e.code==='no_license') return licView(); $('#root').innerHTML='<div class="auth"><div class="card"><div class="err">'+esc(errText(e))+'</div><button class="btn full" onclick="boot()">'+esc(t('retry'))+'</button></div></div>'; return; }
+  try{ var d=await rpc('wa_me',{p_token:TOK}); ME=d.me; INBOX=d.inbox; USERS=d.users; EXP=d.expires_at||null; }catch(e){ if(!TOK) return; if(e&&e.code==='no_license') return licView(); $('#root').innerHTML='<div class="auth"><div class="card"><div class="err">'+esc(errText(e))+'</div><button class="btn full" onclick="boot()">'+esc(t('retry'))+'</button></div></div>'; return; }
   CHATS=[]; SINCE=null; CUR=null; MSGS=[];
   layout(); await loadChats(true);
   pollA=setInterval(function(){ loadChats(false); },5000);
@@ -282,7 +317,7 @@ function layout(){
     (ME.role==='main'?'<button class="ib" id="bset" title="'+esc(t('settings'))+'">⚙️</button>':'')+
     '<button class="ib" id="bout" title="'+esc(t('logout'))+'">🚪</button></div>'+
     '<div class="srch"><input id="sq" type="search" placeholder="'+esc(t('search'))+'"></div><div class="list" id="list"></div></div>'+
-    '<div class="main" id="main"><div class="welcome"><img src="/assets/chat-icon.svg" alt=""><div style="font-size:20px;color:var(--txt);margin-bottom:6px">'+esc(t('app'))+'</div><div>'+esc(t('welcome'))+'</div>'+
+    '<div class="main" id="main"><div class="welcome"><img src="/assets/chat-icon.svg" alt=""><div style="font-size:20px;color:var(--txt);margin-bottom:6px">'+esc(t('app'))+'</div><div>'+esc(t('welcome'))+'</div>'+(EXP?'<div style="margin-top:12px;font-size:13px;color:#146C45;font-weight:600">✓ '+esc(t('act_until',{d:fmtDate(EXP)}))+'</div>':'')+
     (!BRIDGE?'<a class="btn ghost sm" style="margin-top:16px;text-decoration:none" href="https://github.com/saeedhamadeh-sudo/libanapps/releases/download/chat-apk/LibanApps-Chat.apk">🤖 '+esc(t('apk'))+'</a>':'')+'</div></div></div>';
   $('#sq').oninput=function(){ Q=this.value; paintList(); };
   if($('#bset')) $('#bset').onclick=settings;
@@ -475,7 +510,7 @@ async function toMp3(blob){
 function modal(html){ var m=document.createElement('div'); m.className='modal'; m.innerHTML='<div class="mbox">'+html+'</div>'; document.body.appendChild(m); return m; }
 function settings(){
   var hook=location.origin+'/api/wachat-hook/'+INBOX.id;
-  var m=modal('<h3>⚙️ '+esc(t('settings'))+'</h3>'+
+  var m=modal('<h3>⚙️ '+esc(t('settings'))+'</h3>'+(EXP?'<div style="background:#E8F5EE;color:#146C45;border-radius:10px;padding:8px 12px;font-size:13px;font-weight:600;margin-bottom:6px">✓ '+esc(t('act_until',{d:fmtDate(EXP)}))+'</div>':'')+
     '<label>'+esc(t('inbox_name'))+'</label><input class="in" id="sn" value="'+esc(INBOX.name)+'">'+
     '<label>'+esc(t('wc_key'))+' — '+(INBOX.has_key?'<span class="chip">'+esc(t('key_ok'))+'</span>':'<span class="chip off">'+esc(t('key_no'))+'</span>')+'</label><input class="in" id="sk" type="password" autocomplete="off" placeholder="'+esc(t('wc_key_ph'))+'" style="direction:ltr">'+
     (INBOX.motor?'<div class="muted" style="font-size:13px;margin-top:8px">🔗 '+esc(t('motor_link',{n:INBOX.motor_name||''}))+'</div>':

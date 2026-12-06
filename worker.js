@@ -2406,13 +2406,16 @@ async function waBuy(env, b, op) {
   if (!cr.ok) return json(401, { ok: false, error: 'auth' });
   const c = await cr.json();
   const plan = c.plan || null;
-  if (op === 'buy_info') return json(200, { ok: true, licensed: !!c.licensed, role: c.role, price: plan ? Number(plan.price) : null });
+  const debt = Number(c.debt) || 0;
+  if (op === 'buy_info') return json(200, { ok: true, licensed: !!c.licensed, role: c.role, price: plan ? Number(plan.price) : null,
+    sub_active: !!c.sub_active, expires_at: c.expires_at || null, suspended: c.sub_status === 'suspended',
+    debt, debt_number: String(c.debt_number || '') });
   if (c.licensed) return json(200, { ok: true, licensed: true, paid: true });
   if (op === 'buy_check') {
     const pid = Number(b.id) || 0;
     if (!pid) return json(200, { ok: true, paid: false });
     const p = (await sbGet(env, `purchases?id=eq.${pid}&select=id,client_id,status,product_code&limit=1`))[0];
-    if (!p || p.client_id !== c.client_id || p.product_code !== 'chat') return json(404, { ok: false, error: 'not_found' });
+    if (!p || p.client_id !== c.client_id || (p.product_code !== 'chat' && p.product_code !== 'chat_debt')) return json(404, { ok: false, error: 'not_found' });
     if (p.status === 'paid') return json(200, { ok: true, paid: true });
     const w = await platformWhish(env);
     if (!w) return json(200, { ok: true, paid: false });
@@ -2424,19 +2427,32 @@ async function waBuy(env, b, op) {
   }
   // op === 'buy'
   if (c.role !== 'main') return json(403, { ok: false, error: 'forbidden' });
-  if (!plan) return json(409, { ok: false, error: 'no_plan' });
   if (!c.client_id || !c.user_id) return json(409, { ok: false, error: 'no_account' });
+  if (c.sub_status === 'suspended' && !c.sub_active && debt <= 0) return json(409, { ok: false, error: 'suspended' });
+  // الاستحقاق السابق أولاً، بعدين الاشتراك (أو تجديده)
+  const payDebt = debt > 0;
+  if (!payDebt && !plan) return json(409, { ok: false, error: 'no_plan' });
+  let pid = plan && plan.id;
+  if (payDebt && !pid) {
+    const pl = (await sbGet(env, `plans?product_code=eq.chat&select=id&limit=1`))[0];
+    pid = pl && pl.id;
+    if (!pid) return json(409, { ok: false, error: 'no_plan' });
+  }
+  const renewOf = !payDebt && c.sub_id && c.sub_status !== 'suspended' ? c.sub_id : null;
   const mk = await fetch(`${env.SUPABASE_URL}/rest/v1/purchases`, { method: 'POST',
     headers: { ...sbHeaders(env), 'Content-Type': 'application/json', Prefer: 'return=representation' },
-    body: JSON.stringify({ user_id: c.user_id, client_id: c.client_id, plan_id: plan.id, product_code: 'chat',
-      amount_usd: Number(plan.price), days: Number(plan.days) || 36500, slug: '', biz_name: 'LibanApps Chat' }) });
+    body: JSON.stringify(payDebt
+      ? { user_id: c.user_id, client_id: c.client_id, plan_id: pid, product_code: 'chat_debt',
+          amount_usd: debt, days: 0, slug: '', biz_name: 'LibanApps Chat — استحقاق سابق' + (c.debt_number ? ' +' + c.debt_number : '') }
+      : Object.assign({ user_id: c.user_id, client_id: c.client_id, plan_id: plan.id, product_code: 'chat',
+          amount_usd: Number(plan.price), days: Number(plan.days) || 365, slug: '', biz_name: 'LibanApps Chat' }, renewOf ? { renew_of: renewOf } : {})) });
   const made = mk.ok ? (await mk.json())[0] : null;
   if (!made) return json(502, { ok: false, error: 'buy_failed' });
   const w = await platformWhish(env);
   if (!w) return json(409, { ok: false, error: 'no_pay' });
   const site = env.WEBSITE_URL || 'https://libanapps.com';
   try {
-    const res = await w.client.createPayment({ amount: Number(made.amount_usd), currency: 'USD', invoice: `LibanApps — chat #${made.id}`, externalId: Number(made.id),
+    const res = await w.client.createPayment({ amount: Number(made.amount_usd), currency: 'USD', invoice: `LibanApps — ${payDebt ? 'chat debt' : 'chat'} #${made.id}`, externalId: Number(made.id),
       successCallbackUrl: `${site}/api/buy/callback-success`, failureCallbackUrl: `${site}/api/buy/callback-failure`,
       successRedirectUrl: `${site}/chat?paid=${made.id}`, failureRedirectUrl: `${site}/chat?failed=${made.id}` });
     if (!res.success) return json(502, { ok: false, error: 'pay_rejected', detail: (res.dialog && res.dialog.message) || '' });

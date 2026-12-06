@@ -2632,10 +2632,20 @@ function laWaForce(sb, opts){
       '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px"><a class="btn btn-o sm" href="/chat" target="_blank">فتح المحادثات</a><a class="btn btn-g sm" href="'+apk+'">🤖 تطبيق الأندرويد (APK)</a>'+
       (d.setup_code?'':'<button class="btn btn-g sm" id="waChatNew">رمز إعداد جديد (مدير أساسي إضافي)</button>')+'</div>';
     var n=$('#waChatNew'); if(n) n.addEventListener('click',function(){ waChat(true); });
-    if(d.licensed===false){
+    var fd=function(x){ return new Date(x).toLocaleDateString('ar-LB',{day:'numeric',month:'long',year:'numeric'}); };
+    if(d.sub_active&&d.expires_at){
+      var ok=document.createElement('div'); ok.style.cssText='background:#E8F5EE;color:#146C45;border-radius:12px;padding:10px 14px;margin-bottom:12px;font-weight:600';
+      ok.textContent='✓ الاشتراك مفعّل حتى '+fd(d.expires_at); b.insertBefore(ok,b.firstChild);
+    }
+    if(Number(d.debt)>0){
+      var db=document.createElement('div'); db.style.cssText='background:#FDECEC;border:1px solid #F5B5B0;border-radius:12px;padding:12px 14px;margin-bottom:12px';
+      db.innerHTML='<p style="margin:0">🔒 يوجد <b>استحقاق سابق لتفعيل واتساب</b>'+(d.debt_number?' للرقم <span dir="ltr">+'+esc(d.debt_number)+'</span>':'')+': <b>'+Number(d.debt)+' $</b>. لا يفتح البرنامج قبل تسديده — ادفعه من داخل التطبيق (المدير الأساسي) عبر Whish.</p>';
+      b.insertBefore(db,b.firstChild);
+    }
+    if(d.licensed===false&&!d.sub_active){
       var lk=document.createElement('div'); lk.style.cssText='background:#FFF8EF;border:1px solid var(--orange);border-radius:12px;padding:12px 14px;margin-bottom:12px';
-      lk.innerHTML='<p style="margin:0 0 8px">🔒 البرنامج يحتاج شراء <b>مرة واحدة بلا تجديد</b>'+(d.plan?' ('+d.plan.price+' $)':'')+' — يمكنك شراؤه من هنا أو من داخل التطبيق على الهاتف بعد تسجيل الدخول.</p>'+
-        (d.plan?'<button class="btn btn-o sm" id="waChatBuy">اشترك الآن</button>':'<p class="hint" style="margin:0">البرنامج غير متاح للشراء حالياً — تواصل معنا.</p>');
+      lk.innerHTML='<p style="margin:0 0 8px">🔒 '+(d.expires_at?'انتهى الاشتراك بتاريخ '+fd(d.expires_at)+'. ':'')+'البرنامج يحتاج <b>اشتراكاً سنوياً</b>'+(d.plan?' ('+d.plan.price+' $ في السنة)':'')+' — يمكنك الاشتراك من هنا أو من داخل التطبيق على الهاتف بعد تسجيل الدخول.</p>'+
+        (d.plan?'<button class="btn btn-o sm" id="waChatBuy">'+(d.expires_at?'جدّد الاشتراك':'اشترك الآن')+'</button>':'<p class="hint" style="margin:0">البرنامج غير متاح للشراء حالياً — تواصل معنا.</p>');
       b.insertBefore(lk,b.firstChild);
       var bb=$('#waChatBuy'); if(bb) bb.addEventListener('click',async function(){ if(!PLANS.some(function(x){return x.id===d.plan.id})) await loadPlans(); openPlan(d.plan.id); });
     }

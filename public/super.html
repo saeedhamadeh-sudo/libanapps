@@ -513,14 +513,27 @@ td .btn{margin:2px 0}
     </div>
     <div class="panel hidden" id="chatSubsPanel">
       <h3>👥 مشتركو LibanApps Chat</h3>
-      <p class="muted">كل زبون اشترى البرنامج أو عنده صندوق محادثات. «إيقاف» يُقفل التطبيق عنده فوراً (وتبقى رسائله محفوظة)، «تفعيل» يرجّعه، «إلغاء الاشتراك» يحذف الشراء نهائياً، و«منح اشتراك» يعطيه البرنامج مجاناً بلا دفع.</p>
+      <p class="muted">كل زبون مشترك أو عنده صندوق محادثات أو استحقاق سابق. الاشتراك سنوي: «+ سنة» يمدّده سنة مجاناً، «إيقاف» يُقفل التطبيق عنده فوراً (وتبقى رسائله محفوظة)، «تفعيل» يرجّعه، «إلغاء الاشتراك» يحذفه نهائياً. «الاستحقاق السابق»: رقم واتساب ومبلغ — إذا كان المبلغ أكبر من صفر لا يفتح البرنامج عند الزبون حتى يدفعه (عبر Whish من داخل التطبيق).</p>
       <div class="g3" style="align-items:end">
-        <div><label>منح اشتراك دائم لزبون</label><select id="chGrantClient"></select></div>
-        <div><button class="btn alt" id="chGrant">منح اشتراك</button></div>
+        <div><label>منح اشتراك سنة لزبون</label><select id="chGrantClient"></select></div>
+        <div><button class="btn alt" id="chGrant">منح اشتراك سنة</button></div>
         <div><button class="btn alt" id="chReload">تحديث اللائحة</button></div>
       </div>
+      <div class="acts" style="margin-top:6px"><button class="btn alt" id="chDebtNew">➕ استحقاق سابق لزبون</button></div>
       <div style="overflow:auto;margin-top:10px"><table id="chTbl"><tbody></tbody></table></div>
       <div class="msg" id="chLMsg"></div>
+    </div>
+
+    <div class="modal hidden" id="chDebtModal">
+    <div class="panel md-box" style="max-width:480px">
+      <div class="md-head"><h3 style="margin:0;flex:1">الاستحقاق السابق لتفعيل واتساب</h3><button class="btn alt sm" id="chDebtClose">✕ إغلاق</button></div>
+      <label>الزبون</label><select id="chDebtClient"></select>
+      <label>رقم الواتساب (مع رمز الدولة، مثال 96103123456)</label><input id="chDebtNum" inputmode="tel" dir="ltr" placeholder="961…">
+      <label>مبلغ الاستحقاق ($) — 0 = لا يوجد استحقاق</label><input type="number" id="chDebtAmt" step="0.01" min="0" dir="ltr">
+      <p class="muted" id="chDebtInfo" style="margin:8px 0 0"></p>
+      <div class="acts"><button class="btn" id="chDebtSave">حفظ</button></div>
+      <div class="msg" id="chDebtMsg"></div>
+    </div>
     </div>
 
     <div class="modal hidden" id="plModal">
@@ -590,10 +603,10 @@ td .btn{margin:2px 0}
       <div style="overflow:auto;margin-top:12px"><table id="hsTbl"><tbody></tbody></table></div>
     </div>
     <div class="panel" id="chatProdPanel">
-      <h3>💬 LibanApps Chat (محادثات واتساب) — شراء مرة واحدة</h3>
-      <p class="muted">السعر يُدفع مرة واحدة بلا تجديد. من لا يملك الشراء تظهر له رسالة «يجب الاشتراك أولاً» داخل التطبيق. لإعطاء زبون البرنامج يدوياً: تبويب «إصدار ترخيص جديد» واختر «LibanApps Chat» بمدة 36500 يوم.</p>
+      <h3>💬 LibanApps Chat (محادثات واتساب) — اشتراك سنوي</h3>
+      <p class="muted">السعر سنوي، والتجديد بنفس السعر ويمدّد الاشتراك سنة من تاريخ انتهائه. من لا يملك اشتراكاً فعّالاً تظهر له رسالة «يجب الاشتراك أولاً» داخل التطبيق مع تاريخ الانتهاء. لإعطاء زبون البرنامج يدوياً: «منح اشتراك سنة» في لائحة المشتركين.</p>
       <div class="g3">
-        <div><label>السعر ($) — دفعة واحدة</label><input type="number" id="chPrice" step="1" min="0"></div>
+        <div><label>سعر الاشتراك السنوي ($)</label><input type="number" id="chPrice" step="1" min="0"></div>
       </div>
       <div class="sw"><input type="checkbox" id="chActive"><label for="chActive" style="margin:0">البرنامج ظاهر للشراء في الموقع</label></div>
       <div class="acts"><button class="btn" id="chSave">حفظ إعدادات LibanApps Chat</button></div>
@@ -1723,27 +1736,35 @@ async function loadChatSubs(){
   $('#chGrantClient').innerHTML='<option value="">— اختر زبوناً —</option>'+(CLIENTS||[]).filter(function(c){return !have[c.id]}).map(function(c){
     return '<option value="'+c.id+'">'+esc(c.name||'')+(c.business?' — '+esc(c.business):'')+(c.phone?' · '+esc(c.phone):'')+'</option>'; }).join('');
   var act=CHAT_ROWS.filter(function(x){return x.active}).length;
-  b.innerHTML='<tr><th>الزبون</th><th>الاشتراك</th><th>الصندوق</th><th>آخر نشاط</th><th></th></tr>'+
-    (CHAT_ROWS.length?CHAT_ROWS.map(function(x){
+  b.innerHTML='<tr><th>الزبون</th><th>الاشتراك</th><th>الاستحقاق السابق</th><th>الصندوق</th><th>آخر نشاط</th><th></th></tr>'+
+    (CHAT_ROWS.length?CHAT_ROWS.map(function(x,ix){
+      var ed=x.expires_at?new Date(x.expires_at).toLocaleDateString('en-GB'):'';
       var st=!x.sub_id?'<span class="tag warn">غير مشترك</span>'
-        :(x.status!=='active'?'<span class="tag bad">موقوف</span>':(x.active?'<span class="tag ok">فعّال — دائم</span>':'<span class="tag bad">منتهٍ</span>'));
+        :(x.status!=='active'?'<span class="tag bad">موقوف</span>':(x.active?'<span class="tag ok">فعّال حتى '+ed+'</span>':'<span class="tag bad">انتهى '+ed+'</span>'));
+      var dbt=Number(x.debt)||0;
+      var dc=dbt>0?'<span class="tag bad">'+dbt+' $</span>':(x.debt_number?'<span class="tag ok">مسدّد</span>':'<span class="muted">—</span>');
+      if(x.debt_number) dc+='<div class="muted" dir="ltr" style="text-align:start">+'+esc(x.debt_number)+'</div>';
+      if(Number(x.debt_paid)>0) dc+='<div class="muted">دُفع '+Number(x.debt_paid)+' $</div>';
+      dc+='<div><button class="btn alt sm" data-chdebt="'+ix+'">تعديل</button></div>';
       return '<tr><td>'+esc(x.client||'—')+'<div class="muted">'+esc(x.business||'')+(x.phone?' · '+esc(x.phone):'')+'</div></td>'+
-        '<td>'+st+(x.sub_id?'<div class="muted">'+new Date(x.sub_at).toLocaleDateString('en-GB')+' · '+(Number(x.price)||0)+' $</div>':'')+'</td>'+
+        '<td>'+st+(x.sub_id?'<div class="muted">بدأ '+new Date(x.sub_at).toLocaleDateString('en-GB')+' · '+(Number(x.price)||0)+' $</div>':'')+'</td>'+
+        '<td>'+dc+'</td>'+
         '<td>'+(x.inbox?esc(x.inbox)+'<div class="muted">'+x.users+' مستخدم · '+x.chats+' محادثة</div>':'<span class="muted">لم يُنشأ بعد</span>')+'</td>'+
         '<td class="muted">'+(x.last_at?new Date(x.last_at).toLocaleString('en-GB',{dateStyle:'short',timeStyle:'short'}):'—')+'</td>'+
         '<td style="white-space:nowrap">'+
           (x.sub_id
-            ? '<button class="btn '+(x.status==='active'?'dg':'alt')+' sm" data-chsus="'+x.sub_id+'" data-cur="'+x.status+'">'+(x.status==='active'?'إيقاف':'تفعيل')+'</button> '+
+            ? '<button class="btn alt sm" data-chyear="'+x.sub_id+'" data-who="'+esc(x.client||'')+'" data-exp="'+esc(x.expires_at||'')+'">+ سنة</button> '+
+              '<button class="btn '+(x.status==='active'?'dg':'alt')+' sm" data-chsus="'+x.sub_id+'" data-cur="'+x.status+'">'+(x.status==='active'?'إيقاف':'تفعيل')+'</button> '+
               '<button class="btn dg sm" data-chdel="'+x.sub_id+'" data-who="'+esc(x.client||'')+'">إلغاء الاشتراك</button>'
             : '<button class="btn alt sm" data-chgive="'+x.client_id+'" data-who="'+esc(x.client||'')+'">منح اشتراك</button>')+
         '</td></tr>';
-    }).join(''):'<tr><td colspan="5" class="muted" style="padding:16px">لا يوجد مشتركون بعد</td></tr>');
+    }).join(''):'<tr><td colspan="6" class="muted" style="padding:16px">لا يوجد مشتركون بعد</td></tr>');
   $('#chLMsg').className='msg'; $('#chLMsg').textContent='المشتركون الفعّالون: '+act;
 }
 async function chatGrant(cid, who){
   if(!cid) return;
-  if(!confirm('منح «'+(who||'')+'» اشتراكاً دائماً في LibanApps Chat مجاناً (بلا دفع)؟')) return;
-  var r=await sb.rpc('new_subscription',{p_client:cid,p_product:'chat',p_plan:'lifetime',p_days:36500,p_price:0,p_slug:'',p_notes:'منح من لوحة الإدارة'});
+  if(!confirm('منح «'+(who||'')+'» اشتراك سنة في LibanApps Chat مجاناً (بلا دفع)؟')) return;
+  var r=await sb.rpc('new_subscription',{p_client:cid,p_product:'chat',p_plan:'yearly',p_days:365,p_price:0,p_slug:'',p_notes:'منح من لوحة الإدارة'});
   if(r.error){ alert('لم يُمنح: '+r.error.message); return; }
   await loadChatSubs(); if(typeof loadSubs==='function') loadSubs();
 }
@@ -1760,8 +1781,40 @@ $('#chTbl').addEventListener('click',async function(e){
     if(!confirm('إلغاء اشتراك «'+b.dataset.who+'» في LibanApps Chat نهائياً؟\n\nسيُقفل التطبيق عنده، ويحتاج إلى شراء جديد ليعود. الرسائل تبقى محفوظة.\nلا يمكن التراجع عن ذلك.')) return;
     var r2=await sb.from('subscriptions').delete().eq('id',b.dataset.chdel);
     if(r2.error){ alert('فشل الحذف: '+r2.error.message); return; }
-  }else if(b.dataset.chgive){ await chatGrant(b.dataset.chgive,b.dataset.who); return; }
+  }else if(b.dataset.chgive){ await chatGrant(b.dataset.chgive,b.dataset.who); return;
+  }else if(b.dataset.chdebt!==undefined){ chDebtOpen(CHAT_ROWS[+b.dataset.chdebt]); return;
+  }else if(b.dataset.chyear){
+    var base=b.dataset.exp&&new Date(b.dataset.exp)>new Date()?new Date(b.dataset.exp):new Date();
+    var nx=new Date(base.getTime()); nx.setFullYear(nx.getFullYear()+1);
+    if(!confirm('تمديد اشتراك «'+b.dataset.who+'» سنة مجاناً حتى '+nx.toLocaleDateString('en-GB')+'؟')) return;
+    var r3=await sb.from('subscriptions').update({expires_at:nx.toISOString(),plan:'yearly'}).eq('id',b.dataset.chyear);
+    if(r3.error){ alert('لم يُمدّد: '+r3.error.message); return; }
+  }
   await loadChatSubs(); if(typeof loadSubs==='function') loadSubs();
+});
+function chDebtOpen(row){
+  var sel=$('#chDebtClient');
+  sel.innerHTML='<option value="">— اختر زبوناً —</option>'+(CLIENTS||[]).map(function(c){
+    return '<option value="'+c.id+'">'+esc(c.name||'')+(c.business?' — '+esc(c.business):'')+(c.phone?' · '+esc(c.phone):'')+'</option>'; }).join('');
+  sel.value=row?row.client_id:''; sel.disabled=!!row;
+  $('#chDebtNum').value=row?(row.debt_number||''):''; $('#chDebtAmt').value=row&&Number(row.debt)?Number(row.debt):'';
+  $('#chDebtInfo').textContent=row&&Number(row.debt_paid)>0?('مدفوع سابقاً عبر التطبيق: '+Number(row.debt_paid)+' $'+(row.debt_paid_at?' — آخر دفعة '+new Date(row.debt_paid_at).toLocaleDateString('en-GB'):'')):'';
+  $('#chDebtMsg').className='msg'; $('#chDebtMsg').textContent='';
+  $('#chDebtModal').classList.remove('hidden');
+}
+$('#chDebtNew').addEventListener('click',function(){ chDebtOpen(null); });
+$('#chDebtClose').addEventListener('click',function(){ $('#chDebtModal').classList.add('hidden'); });
+$('#chDebtSave').addEventListener('click',async function(){
+  var m=$('#chDebtMsg'), cid=$('#chDebtClient').value, num=$('#chDebtNum').value.replace(/\D/g,''), v=$('#chDebtAmt').value.trim(), amt=v===''?0:Number(v);
+  if(!cid){ m.className='msg e'; m.textContent='اختر الزبون'; return; }
+  if(!(amt>=0)){ m.className='msg e'; m.textContent='المبلغ غير صحيح'; return; }
+  if(amt>0&&num.length<8){ m.className='msg e'; m.textContent='اكتب رقم الواتساب كاملاً مع رمز الدولة'; return; }
+  this.disabled=true; m.className='msg'; m.textContent='جارٍ الحفظ…';
+  var r=await sb.rpc('admin_chat_debt_set',{p_client:cid,p_number:num,p_amount:amt});
+  this.disabled=false;
+  if(r.error){ m.className='msg e'; m.textContent='لم يُحفظ: '+r.error.message; return; }
+  m.className='msg s'; m.textContent='تم الحفظ';
+  $('#chDebtModal').classList.add('hidden'); await loadChatSubs();
 });
 function loadChatProd(){
   var pl=PLANS.filter(function(x){return x.product_code==='chat'})[0];
