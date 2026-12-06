@@ -2173,6 +2173,8 @@ async function wcVerify(secret, id, ts, body, sigHeader) {
     let d = 0; for (let i = 0; i < sg.length; i++) d |= sg.charCodeAt(i) ^ mac.charCodeAt(i); return d === 0; });
 }
 function motorBotText(r) {
+  // الردّ الجاهز من قاعدة البيانات (نصوص البوت صارت قابلة للتعديل من RPC بدون نشر) — '' = لا نرسل شي
+  if (r && typeof r.reply === 'string') return r.reply;
   const n = (x) => { const v = Number(x || 0); return (Math.round(v * 100) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 }); };
   const cur = r.cur_label || r.currency || '';
   const site = r.site || '';
