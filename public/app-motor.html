@@ -1704,7 +1704,7 @@ var D={
  md_debt_h:['الديون','Debts','Dettes'], md_debt_h2:['تفصيل الديون بالنسبة للدورة المعروضة (الدورة الي قبل الي عم تجبيها).','Debt breakdown relative to the shown cycle (the one before what you are collecting).','Répartition des dettes par rapport au cycle affiché.'],
  md_debt_cycle:['ديون دورة {m} بعد التحصيل','{m} cycle debt after collection','Dette du cycle {m} après recouvrement'], md_debt_cycle_s:['بدون المعدومة وبدون الأشهر السابقة · {n} زبون','Excl. bad debt & earlier months · {n} customers','Hors créances irrécouvrables et mois antérieurs · {n} clients'],
  md_debt_before:['ديون الأشهر السابقة (قبل {m})','Earlier months debt (before {m})','Dette des mois antérieurs (avant {m})'], md_debt_before_s:['بدون المعدومة · {n} زبون','Excl. bad debt · {n} customers','Hors créances irrécouvrables · {n} clients'],
- md_debt_bad:['ديون معدومة','Bad debt','Créances irrécouvrables'], md_debt_all:['مجموع كل الديون','All debts total','Total de toutes les dettes'], md_debt_s:['{n} زبون','{n} customers','{n} clients'],
+ md_debt_bad:['ديون معدومة','Bad debt','Créances irrécouvrables'], md_debt_all:['مجموع كل الديون','All debts total','Total de toutes les dettes'], md_adj:['تسويات / رصيد سابق','Adjustments / previous balance','Ajustements / solde antérieur'], md_debt_s:['{n} زبون','{n} customers','{n} clients'],
  md_bad:['ديون معدومة','Bad debts','Créances irrécouvrables'], md_credit:['رصيد للزبائن (دفع مسبق)','Customer credit (prepaid)','Crédit clients (prépayé)'],
  md_sales:['مجموع المبيعات الشهرية','Monthly sales total','Total des ventes du mois'], md_sales_s:['{n} فاتورة مبيع (بدون إعادة الوصل)','{n} sales (excl. reconnection)','{n} ventes (hors reconnexion)'],
  md_rec:['إعادة وصل الخط','Line reconnection','Reconnexion de ligne'], md_rec_s:['{n} مرة','{n} times','{n} fois'],
@@ -3330,7 +3330,7 @@ VIEWS.dash=async function(main){
       (mine?'':stat(t('nav_trash'), fmtN(d.trash_count,0),'trash'))+
       (ME.is_main?edStat(stat(t('st_cash_today')+(d.cash_today_fixed?' ✍️':''), money(d.cash_today),'cash'),'ctd'):stat(t('st_cash_today'), money(d.cash_today),mine?'cstmt':'cash'))+
       stat(t('st_whish_today'), money(d.whish_today),mine?'cstmt':'whish')+
-      stat(t('st_month'), money(d.collected_month),mine?'cstmt':'report')+
+      (ME.is_main&&featExt()?edStat(stat(t('st_month'), money(d.collected_month),'report'),'mcol'):stat(t('st_month'), money(d.collected_month),mine?'cstmt':'report'))+
       (d.my_cash_in_hand!=null?stat(t('st_hand'), money(d.my_cash_in_hand)):'')+
     '</div>'+(isAdmin()&&!ME.is_main?'<div id="dbp"></div>':'')+(ME.role==='collector'&&can('read')?windowNote():'')+
     '<div class="la-foot" dir="ltr" style="text-align:center;color:#94a3b8;font-size:12px;line-height:1.7;margin:28px 0 8px">Copyright © LibanApps<br>Saeed Hmadeh — <a href="tel:+9613044010" style="color:inherit">+961 3 044 010</a></div>';
@@ -3338,6 +3338,7 @@ VIEWS.dash=async function(main){
   if($('#dwa',main)){ waBind($('#dwa',main)); if(waKey()){ waRefresh(); waStartPoll(); } }
   $$('[data-sbe]',main).forEach(function(b){ b.addEventListener('click',function(e){ e.stopPropagation(); var k=b.dataset.sbe;
     if(k==='ctd') return cashTodayEdit(d,function(){ go('dash'); });
+    if(k==='mcol'){ var d0=new Date(); d0.setMonth(d0.getMonth()-2); var dper=d0.getFullYear()+'-'+String(d0.getMonth()+1).padStart(2,'0'); return editMrep('cm',dper,n2(d.collected_month),t('st_month'),function(){ go('dash'); }); }
     setBalance(k,null,k==='cash'?t('st_cash_box'):'Whish',k==='cash'?n2(d.cash_box):n2(d.whish_box),function(){ go('dash'); }); }); });
   $$('[data-go]',main).forEach(function(b){ b.addEventListener('click',function(){ var p=b.dataset.go.split('|'); if(p[0]==='customers'){ CF.st=p[1]||''; CF.q=''; CF.lim=200; } go(p[0]); }); });
   var rs=$('#drs',main); if(rs) rs.addEventListener('click',async function(){ var v=$('#drate',main).value.trim(); if(!(n2(v)>0)) return toast(t('e_bad_amount'),'e');
@@ -5795,6 +5796,14 @@ var SF={staff:'',from:'',to:''};
 /* «كشف حساب الجابي» للمدير والمدير الأساسي: نفس كشف الصندوق بس بيفتح على جابي */
 /* لوحة المدير (فاديا) للمدير الأساسي: نفس أرقام لوحتها، وصندوقها و Whish قابلين للتعديل */
 var AD={staff:''};
+function editMrep(key,period,cur,label,after){
+  var m=modal('✏️ '+t('md_edit')+' — '+label,'<label>'+esc(t('amount'))+'</label><input id="emv" class="valinput" inputmode="decimal" value="'+esc(n2(cur).toFixed(2))+'"><div id="emm" class="err msg" style="margin-top:8px"></div>',
+    '<button class="btn ghost" data-x>'+esc(t('cancel'))+'</button><button class="btn" data-s>'+esc(t('save'))+'</button>');
+  setTimeout(function(){ var i=$('#emv',m.body); if(i){ i.focus(); i.select(); } },50);
+  m.foot.addEventListener('click',async function(e){ if(e.target.closest('[data-x]')) return m.close(); var b=e.target.closest('[data-s]'); if(!b) return;
+    var v=n2(String($('#emv',m.body).value).replace(',','.')); if(!isFinite(v)){ $('#emm',m.body).textContent=t('e_bad_amount'); return; }
+    busy(b,true); try{ await call('motor_mrep_fix_set',{p_period:period,p_key:key,p_value:v}); toast(t('saved'),'s'); m.close(); after&&after(); }catch(err){ $('#emm',m.body).textContent=errText(err); busy(b,false); } });
+}
 async function boxPartsInto(el,staff,editable){
   if(!el) return; try{ var p=await call('motor_box_parts',{p_staff:staff||null});
     var mine=!staff||staff===ME.staff_id;
@@ -6691,10 +6700,10 @@ VIEWS.mdetail=async function(main){
   var r=await call('motor_month_detail',{p_period:MD.period}), per=r.period, F=r.fix||{}, main0=!!(ME&&ME.is_main), q='';
   var B=r.bills||{}, P=r.prev_bills||{}, D=r.debt||{}, S=r.sales||{}, CM=r.collected_month||{}, DC=r.debt_cycle_nb||{}, DB=r.debt_before_nb||{};
   function pct(a,b){ return n2(b)>0?Math.round(n2(a)*1000/n2(b))/10:0; }
-  var V={ bills:n2(B.amount), coll:n2(B.amount)-n2(B.unpaid), unp:n2(B.unpaid), prev:n2(P.unpaid), debt:n2(D.amount), sales:n2(S.amount)-n2(S.reconnect), rec:n2(S.reconnect), cm:n2(CM.amount), dcyc:n2(DC.unpaid), dbef:n2(DB.unpaid), dbad:n2(D.bad_amount) };
+  var V={ bills:n2(B.amount), coll:n2(B.amount)-n2(B.unpaid), unp:n2(B.unpaid), prev:n2(P.unpaid), debt:n2(D.amount), sales:n2(S.amount)-n2(S.reconnect), rec:n2(S.reconnect), cm:n2(CM.amount), dcyc:n2(DC.unpaid), dbef:n2(DB.unpaid), dbad:n2(D.bad_amount), whish:n2(r.whish), adj:0 };
   function val(k){ return F[k]!=null?n2(F[k]):V[k]; }
-  function card(k,label,sub,color,noedit){ var fx=!noedit&&F[k]!=null&&!featExt(); LBL[k]=label; var ed=main0&&!noedit;
-    return '<div class="stat mdc" style="border-inline-start:5px solid '+color+';cursor:pointer" data-mdk="'+k+'" title="'+esc(t('md_open'))+'"><span>'+(ed?'<button class="btn ghost sm" data-mde="'+k+'" title="'+esc(t('md_edit'))+'" style="padding:0 6px;margin-inline-end:4px">✏️</button>':'')+esc(label)+'</span>'+
+  function card(k,label,sub,color,noedit,nolist){ var fx=!noedit&&F[k]!=null&&!featExt(); LBL[k]=label; var ed=main0&&!noedit;
+    return '<div class="stat mdc" style="border-inline-start:5px solid '+color+(nolist?'':';cursor:pointer')+'"'+(nolist?'':' data-mdk="'+k+'" title="'+esc(t('md_open'))+'"')+'><span>'+(ed?'<button class="btn ghost sm" data-mde="'+k+'" title="'+esc(t('md_edit'))+'" style="padding:0 6px;margin-inline-end:4px">✏️</button>':'')+esc(label)+'</span>'+
       '<b class="num"'+(main0&&fx?' style="background:#fff7d6;border-radius:6px;padding:0 4px" title="'+esc(t('md_fixed'))+'"':'')+'>'+esc(money(val(k)))+'</b>'+(sub?'<small class="muted" style="display:block;margin-top:3px">'+esc(sub)+'</small>':'')+'</div>'; }
   var prevName=monthName(r.prev,true), LBL={};
   main.innerHTML='<div class="card"><p class="muted" style="margin:0">'+esc(t('md_hint'))+'</p></div>'+
@@ -6708,6 +6717,7 @@ VIEWS.mdetail=async function(main){
       card('cm',t('md_cm'),t('md_cm_s',{n:fmtN(CM.count,0)}),'#0ea5e9')+
       card('sales',t('md_sales'),t('md_sales_s',{n:fmtN(n2(S.count)-n2(S.reconnect_count),0)}),'#eab308')+
       card('rec',t('md_rec'),t('md_rec_s',{n:fmtN(S.reconnect_count,0)}),'#14b8a6')+
+      (featExt()?card('whish','Whish','','#8b5cf6',false,true)+card('adj',t('md_adj'),'','#64748b',false,true):'')+
     '</div>'+
     '<div class="card" id="mddebt"><h3 style="margin-top:0">💳 '+esc(t('md_debt_h'))+'</h3><p class="muted" style="margin:0 0 8px;font-size:13px">'+esc(t('md_debt_h2'))+'</p><div class="stats">'+
       card('dcyc',t('md_debt_cycle',{m:monthName(per,true)}),t('md_debt_cycle_s',{n:fmtN(DC.count,0)}),'#ef4444',true)+
@@ -6781,7 +6791,7 @@ VIEWS.mdetail=async function(main){
       (SITE.logo_url?'<img src="'+esc(SITE.logo_url)+'" style="max-height:70px">':'')+
       '<h3 style="margin:4px 0 8px">'+esc(SITE.name||'')+' — '+esc(t('nav_mdetail'))+' — '+esc(monthName(per,true))+'</h3>'+
       '<table><tbody>'+line(t('md_bills'),val('bills'),t('md_bills_s',{n:fmtN(B.count,0)}))+line(t('md_coll'),val('coll'),t('md_coll_s',{p:pct(val('coll'),val('bills'))}))+line(t('md_unp'),val('unp'),fmtN(B.unpaid_count,0))+
-        line(t('md_prev',{m:prevName}),val('prev'),fmtN(P.unpaid_count,0))+line(t('md_debt'),val('debt'),t('md_debt_s',{n:fmtN(D.count,0)}))+line(t('md_cm'),val('cm'))+line(t('md_sales'),val('sales'))+line(t('md_rec'),val('rec'),t('md_rec_s',{n:fmtN(S.reconnect_count,0)}))+'</tbody></table>'+
+        line(t('md_prev',{m:prevName}),val('prev'),fmtN(P.unpaid_count,0))+line(t('md_debt'),val('debt'),t('md_debt_s',{n:fmtN(D.count,0)}))+line(t('md_cm'),val('cm'))+line(t('md_sales'),val('sales'))+line(t('md_rec'),val('rec'),t('md_rec_s',{n:fmtN(S.reconnect_count,0)}))+(featExt()?line('Whish',val('whish'))+line(t('md_adj'),val('adj')):'')+'</tbody></table>'+
       '<h4 style="margin:6px 0">'+esc(t('md_list'))+' — '+esc(fmtN(L.length,0))+' · '+esc(money(tot))+'</h4><table><thead>'+TH+'</thead><tbody>'+rowsHtml(L,false)+'</tbody></table>'+
       '<p style="font-size:9px;color:#666">'+esc(ymd(new Date().toISOString()))+'</p>'); });
   var PRCSS='<style>#printArea table{border-collapse:collapse;width:100%;font-size:10px;margin-bottom:10px}#printArea th,#printArea td{border:1px solid #999;padding:3px 5px}#printArea th,#printArea tfoot td{background:#eee;font-weight:700}</style>';
