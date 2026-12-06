@@ -2766,10 +2766,10 @@ Object.assign(D,{
  rm_one_none:['لا توجد فواتير مستحقة على هذا الزبون','This customer has no unpaid bills','Ce client n’a pas de factures impayées'], rm_sent:['✅ تم إرسال التذكير','✅ Reminder sent','✅ Rappel envoyé'],
  rm_again:['يظهر من جديد للإرسال في {d}','Shows again for sending on {d}','Réapparaît le {d}'],
  rm_show:['إظهار الذين تم تذكيرهم هذا الشهر ({n})','Show customers reminded this month ({n})','Afficher les clients déjà rappelés ce mois ({n})'],
- rm_small:['لا يُرسَل تذكير لمن رصيده {v} أو أقل','No reminder for balances of {v} or less','Pas de rappel pour les soldes de {v} ou moins'],
+ rm_small:['لا يُرسَل تذكير لمن رصيده أقل من {v}','No reminder for balances under {v}','Pas de rappel pour les soldes sous {v}'],
  rm_none_left:['تم إرسال التذكير لكل الزبائن هذا الشهر. تظهر الأسماء من جديد في {d}','All customers were reminded this month. They show again on {d}','Tous les clients ont été rappelés ce mois. Ils réapparaissent le {d}'],
  rm_stat:['تم تذكيرهم هذا الشهر','Reminded this month','Rappelés ce mois'],
- rm_wait:['تم إرسال تذكير لهذا الزبون بتاريخ {a}. يظهر من جديد للإرسال في {d}.','This customer was reminded on {a}. They show again on {d}.','Rappel envoyé le {a}. Réapparaît le {d}.'],
+ rm_wait:['تم إرسال تذكير لهذا الزبون بتاريخ {a}. يظهر من جديد للإرسال في {d}.','This customer was reminded on {a}. They show again on {d}.','Rappel envoyé le {a}. Réapparaît le {d}.'], rm_paid:['دفع خلال الدورة الماضية — لا يُرسل له تذكير هذه الدورة','Paid during last cycle — not reminded this cycle','A payé le cycle dernier — pas de rappel ce cycle'],
  wa_batch_q:['إرسال {n} رسالة بالتدريج؟\nلحماية الرقم من الحظر تُرسل الرسائل على فترات عشوائية (رسالة كل دقيقة إلى 3 دقائق تقريباً)، وقد يستغرق الإرسال حتى {m} دقيقة.\nيمكنك متابعة العمل في البرنامج، لكن لا تغلقه ولا تُعد تحميل الصفحة.','Send {n} messages gradually?\nTo protect the number from being banned, messages go out at random intervals (about one every 1–3 minutes); this may take up to {m} minutes.\nYou can keep working in the app, but do not close or reload it.','Envoyer {n} messages progressivement ?\nPour éviter le blocage du numéro, les messages partent à intervalles aléatoires (environ 1 à 3 min) ; jusqu’à {m} min.\nVous pouvez continuer à travailler, sans fermer ni recharger.'],
  wa_batch_prog:['تم إرسال {i} من {n} — ✓ {ok} · ✗ {bad} — الإرسال مستمر بالتدريج','Sent {i} of {n} — ✓ {ok} · ✗ {bad} — sending gradually','Envoyé {i}/{n} — ✓ {ok} · ✗ {bad} — envoi progressif'],
  wa_batch_wait:['⏳ بانتظار الرسالة التالية — تُرسل تلقائياً بعد فاصل عشوائي (دقيقة إلى 3 دقائق) لحماية الرقم من الحظر','⏳ Waiting for the next message — sent automatically after a random 1–3 minute gap to protect the number','⏳ Message suivant envoyé automatiquement après 1 à 3 min (protection anti-blocage)'],
@@ -3502,12 +3502,13 @@ VIEWS.unpaid=async function(main){
   if(!RF.upPer) RF.upPer=SITE.bill_period; if(!RF.upMin) RF.upMin=1;
   var d=await call('motor_unpaid',{p_period:RF.upPer,p_min:RF.upMin}), q='', tpl=d.msg||'';
   // التذكير مرة بالشهر: الدورة بتبلّش كل 10 بالشهر؛ ومن رصيدو 4.5$ أو أقل ما منبعتلو
-  var RM_MIN=mainCur()==='USD'?4.5:0, nowD=new Date(), cyc=new Date(nowD.getFullYear(),nowD.getMonth()-(nowD.getDate()<10?1:0),10), nxt=new Date(cyc.getFullYear(),cyc.getMonth()+1,10);
+  var RM_MIN=mainCur()==='USD'?5:0, nowD=new Date(), cyc=new Date(nowD.getFullYear(),nowD.getMonth(),1), nxt=new Date(cyc.getFullYear(),cyc.getMonth()+1,1), prevM=new Date(nowD.getFullYear(),nowD.getMonth()-1,1);
   function recent(r){ return !!r.reminded_at&&new Date(r.reminded_at)>=cyc; }
-  function again(){ return nxt.getFullYear()+'-'+String(nxt.getMonth()+1).padStart(2,'0')+'-10'; }
+  function paidRecently(r){ return !!r.last_pay&&new Date(r.last_pay)>=prevM; }   // دفع بالدورة الماضية → ما نذكّرو
+  function again(){ return nxt.getFullYear()+'-'+String(nxt.getMonth()+1).padStart(2,'0')+'-01'; }
   // كل زبون عليه دين بيبيّن؛ التذكير بس للي رصيدو أكبر من الحد وما انبعتلو بهالدورة
   var areasU={}; d.rows.forEach(function(r){ if(r.area) areasU[r.area]=1; }); if(RF.upArea&&!areasU[RF.upArea]) RF.upArea='';
-  var allRows=d.rows.filter(function(r){ return !RF.upArea||r.area===RF.upArea; }), rows=allRows; function small(r){ return n2(r.balance)<=RM_MIN+0.004; }
+  var allRows=d.rows.filter(function(r){ return !RF.upArea||r.area===RF.upArea; }), rows=allRows; function small(r){ return RM_MIN>0&&n2(r.balance)<RM_MIN-0.004; }
   var tot=0; rows.forEach(function(r){ tot+=n2(r.due); });
   main.innerHTML='<div class="card"><p class="muted" style="margin:0">'+esc(t('up_hint'))+'</p></div>'+schedCard('rem')+
     '<div class="toolbar"><label>'+esc(t('up_cycle'))+'</label><input type="month" id="upp" value="'+esc(d.period)+'" style="flex:0 1 170px">'+
@@ -3545,7 +3546,7 @@ VIEWS.unpaid=async function(main){
           '<td class="num">'+(r.last_pay?esc(dt(r.last_pay).slice(0,10)):'<span class="muted">'+esc(t('up_no_pay'))+'</span>')+'</td>'+
           (isAdmin()?'<td style="white-space:nowrap">'+(recent(r)?'<div class="chip on">'+esc(t('rm_sent'))+'</div><div class="muted" style="font-size:11px">'+esc(dt(r.reminded_at))+'</div>'+
              '<div class="muted" style="font-size:11px">'+esc(t('rm_again',{d:again()}))+'</div>':
-             small(r)?'<span class="muted" title="'+esc(t('rm_small',{v:money(RM_MIN)}))+'">—</span>':'<button class="btn wa sm" data-uw="'+i+'" '+(r.mobile?'':'disabled')+'>'+esc(t('wa_send'))+'</button>')+'</td>':'')+'</tr>'; }).join(''))||
+             small(r)?'<span class="muted" title="'+esc(t('rm_small',{v:money(RM_MIN)}))+'">—</span>':paidRecently(r)?'<span class="muted" title="'+esc(t('rm_paid'))+'">💰</span>':'<button class="btn wa sm" data-uw="'+i+'" '+(r.mobile?'':'disabled')+'>'+esc(t('wa_send'))+'</button>')+'</td>':'')+'</tr>'; }).join(''))||
       '<tr><td colspan="12"><div class="okmsg">'+esc(t('up_none'))+'</div></td></tr>'+'</tbody></table>'; }
   function refilter(){ go('unpaid'); }   // منعيد التحميل: يلّي انبعتلهن بيختفوا
   function data(){ return [H()].concat(list().map(function(r){ return [r.code,r.name,r.mobile?'+'+r.mobile_cc+' '+r.mobile:'',r.area||'',r.box||'',r.collector||'',months(r),r.n+(r.older?1:0),n2(r.due),n2(r.balance),r.last_pay?dt(r.last_pay).slice(0,10):'']; })); }
@@ -3560,7 +3561,7 @@ VIEWS.unpaid=async function(main){
       '<table><thead><tr>'+R[0].map(function(h){ return '<th>'+esc(h)+'</th>'; }).join('')+'</tr></thead><tbody>'+R.slice(1).map(function(r){ return '<tr>'+r.map(function(v,i){ return '<td'+(i>=7&&i<=9?' class="num"':'')+'>'+esc(typeof v==='number'&&i>=8?money(v):v)+'</td>'; }).join('')+'</tr>'; }).join('')+'</tbody></table>'+
       '<p style="font-size:11px"><b>'+esc(t('up_count'))+': '+esc(R.length-1)+' · '+esc(t('up_total'))+': '+esc(money(R.slice(1).reduce(function(a,r){ return a+n2(r[8]); },0)))+'</b></p>'); });
   if(isAdmin()){
-    $('#upwa',main).addEventListener('click',function(){ var todo=list().filter(function(r){ return r.mobile&&!recent(r)&&!small(r); });
+    $('#upwa',main).addEventListener('click',function(){ var todo=list().filter(function(r){ return r.mobile&&!recent(r)&&!small(r)&&!paidRecently(r); });
       if(!todo.length){ toast(t('rm_none_left',{d:again()}),'e'); return; }
       waBatch($('#upbar',main),todo,async function(r){
       try{ msg(r); await wcSend(r.mobile_cc,r.mobile,remTpl(),remVals(r._wc)); await marked(r); return true; }catch(e){ return {name:r.name,err:waErr(e)}; } },function(){ refilter(); }); });
@@ -3576,6 +3577,7 @@ VIEWS.unpaid=async function(main){
     prev();
     $('#uptw',main).addEventListener('click',async function(e){ var b=e.target.closest('[data-uw]'); if(!b||b.disabled) return; var r=rows[+b.dataset.uw];
       if(recent(r)){ toast(t('rm_wait',{a:dt(r.reminded_at),d:again()}),'e'); return; }
+      if(paidRecently(r)){ toast(t('rm_paid'),'e'); return; }
       if(!wcOn()){ toast(t('wa_need_link'),'e'); return; }
       b.disabled=true; msg(r); try{ await wcSend(r.mobile_cc,r.mobile,remTpl(),remVals(r._wc)); await marked(r); toast('✅ '+t('wa_sent'),'s'); refilter(); }catch(e){ toast(waErr(e),'e'); b.disabled=false; } });
   }
