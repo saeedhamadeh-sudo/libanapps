@@ -2188,7 +2188,8 @@ function motorBotText(r) {
   if (r.status !== 'ok') return '';
   const c = r.customer || {}; const bal = Number(c.balance || 0);
   const line = bal > 0.005 ? `*الرصيد المتوجّب: ${n(bal)} ${cur}*` : bal < -0.005 ? `*لديكم رصيد دائن: ${n(-bal)} ${cur}*` : '*لا يوجد رصيد متوجّب.*';
-  return [`*${site}*`, `حضرة المشترك ${c.name || ''}`, '', line, '', 'شكراً لكم.'].join('\n');
+  const out = [`*${site}*`, `حضرة المشترك ${c.name || ''}`, '', line, '', 'شكراً لكم.'].join('\n');
+  return r.foot ? out + '\n\n' + r.foot : out;   // سطر «أرسل 0 للعودة» (عين وزين)
 }
 // إشعار موظف الصيانة: بالـtemplate المعتمد (work_order)، وإذا ما انقبل منبعت نص (بيمشي إذا الموظف راسل الرقم خلال 24 ساعة)
 async function motorMaintNotify(r, H, idem) {
