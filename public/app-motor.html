@@ -4469,6 +4469,7 @@ function billTicket(o){
   if(o.pay) T.push({hr:1},{t:t('b_rcpt',{n:o.pay.no,s:o.pay.staff_name||''}),s:18});
   if(SITE.invoice_note){ T.push({hr:1}); String(SITE.invoice_note).split(/\r?\n/).forEach(function(x){ if(x.trim()) T.push({t:x.trim(),c:1,s:20}); }); }
   T.push({t:t('thanks'),c:1,s:20});
+  if(o.pay&&featExt()){ var ec=eanReceiptCode(o.pay.no,o.pay.created_at); T.push({bar:ec,bh:64},{t:ec,c:1,s:18}); }   // باركود الإيصال التسلسلي EAN-13 (عين وزين)
   return T;
 }
 function printMode(){ var d=/android/i.test(navigator.userAgent)?'rawbt':'browser'; return lsGet('motor_print',d); }
@@ -4499,6 +4500,7 @@ async function renderTicket(T){
   for(var i=0;i<T.length;i++){ var l=T[i], s=l.s||22, lh=Math.round(s*1.5);
     if(l.img){ var im=await loadImg(l.img); if(im&&im.width){ im=trimImg(im); var mh=Math.round(W*0.5), h=Math.min(mh,im.height*3), w=im.width*h/im.height; if(w>W-pad*2){ w=W-pad*2; h=im.height*w/im.width; } ops.push({img:im,x:(W-w)/2,y:y,w:w,h:h}); y+=h+8; } continue; }
     if(l.hr){ ops.push({hr:1,y:y+6}); y+=16; continue; }
+    if(l.bar){ var bh=l.bh||62; ops.push({bar:l.bar,y:y,h:bh}); y+=bh+6; continue; }
     if(l.kv){ var vl=wrap(l.kv[1],W*0.6,s,l.b); ctx.font=font(s,l.b);
       var vw=Math.max.apply(null,vl.map(function(v){ return ctx.measureText(v).width; })), kw=ctx.measureText(String(l.kv[0])).width;
       if(kw+vw+16<=W-pad*2){ ops.push({kv:1,k:[l.kv[0]],v:vl,y:y,vy:y,s:s,b:l.b,lh:lh}); y+=lh*vl.length; }
@@ -4511,6 +4513,8 @@ async function renderTicket(T){
   ops.forEach(function(o){
     if(o.img){ ctx.drawImage(o.img,o.x,o.y,o.w,o.h); return; }
     if(o.hr){ for(var x=pad;x<W-pad;x+=10) ctx.fillRect(x,o.y,6,2); return; }
+    if(o.bar){ var bb=ean13Bits(o.bar), n=bb.length, mw=Math.max(1,Math.floor((W-pad*2)/n)), bw=n*mw, bx=Math.round((W-bw)/2); ctx.direction='ltr';
+      for(var bi=0;bi<n;bi++){ if(bb[bi]==='1') ctx.fillRect(bx+bi*mw,o.y,mw,o.h); } ctx.direction=rtl?'rtl':'ltr'; return; }
     ctx.font=font(o.s,o.b);
     if(o.kv){ ctx.textAlign=rtl?'right':'left'; o.k.forEach(function(k,i){ ctx.fillText(k,rtl?W-pad:pad,o.y+i*o.lh); });
       ctx.textAlign=rtl?'left':'right'; o.v.forEach(function(v,i){ ctx.fillText(v,rtl?pad:W-pad,o.vy+i*o.lh); }); return; }
@@ -4587,7 +4591,8 @@ async function printDoc0(T,paper){
   if(mode==='rawbt'){
     try{ rawbtSend(canvasToEscPos(cv)); return true; }catch(e){ toast(t('print_fail',{e:e&&e.message||''})+' — '+t('print_retry'),'e'); return false; }
   }
-  printHtml('<style>@page{margin:0}</style><img src="'+cv.toDataURL('image/png')+'" style="width:'+wmm+'">');
+  // عرض الصورة = عرض الورق الفعلي (بحد أقصى العرض المصمّم) حتى ما ينقطع الطرف لو كان الورق أضيق
+  printHtml('<style>@page{margin:0}</style><img src="'+cv.toDataURL('image/png')+'" style="width:100%;max-width:'+wmm+';display:block">');
   return true;
 }
 function bleReset(slot){ var P=BLEP[slot||'r']; try{ if(P.dev&&P.dev.gatt&&P.dev.gatt.connected) P.dev.gatt.disconnect(); }catch(e){} P.ch=null; }
@@ -4626,6 +4631,18 @@ function code128Svg(text,h){
   codes.forEach(function(cd){ var p=C128[cd]; for(var j=0;j<p.length;j++){ var w=+p[j]; if(j%2===0) bars+='<rect x="'+x+'" y="0" width="'+w+'" height="'+h+'"/>'; x+=w; } });
   return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+(x+10)+' '+h+'" preserveAspectRatio="none" style="width:100%;height:'+h+'px">'+bars+'</svg>';
 }
+/* ---------- باركود EAN-13 (باركود الإيصال التسلسلي) ---------- */
+var EAN_L={'0':'0001101','1':'0011001','2':'0010011','3':'0111101','4':'0100011','5':'0110001','6':'0101111','7':'0111011','8':'0110111','9':'0001011'};
+var EAN_G={'0':'0100111','1':'0110011','2':'0011011','3':'0100001','4':'0011101','5':'0111001','6':'0000101','7':'0010001','8':'0001001','9':'0010111'};
+var EAN_R={'0':'1110010','1':'1100110','2':'1101100','3':'1000010','4':'1011100','5':'1001110','6':'1010000','7':'1000100','8':'1001000','9':'1110100'};
+var EAN_F={'0':'LLLLLL','1':'LLGLGG','2':'LLGGLG','3':'LLGGGL','4':'LGLLGG','5':'LGGLLG','6':'LGGGLL','7':'LGLGLG','8':'LGLGGL','9':'LGGLGL'};
+function ean13Check(d12){ var s=0; for(var i=0;i<12;i++) s+=(+d12[i])*(i%2===0?1:3); return String((10-(s%10))%10); }
+function ean13Bits(code){ var f=code[0], L=code.slice(1,7), R=code.slice(7,13), p=EAN_F[f], b='101';
+  for(var i=0;i<6;i++) b+=(p[i]==='L'?EAN_L:EAN_G)[L[i]]; b+='01010';
+  for(var i=0;i<6;i++) b+=EAN_R[R[i]]; return b+'101'; }
+// رمز الإيصال: السنة + الشهر + رقم الإيصال (6 خانات بأصفار) + خانة تحقّق EAN-13 = 13 خانة
+function eanReceiptCode(no,at){ var dt0=at?new Date(at):new Date(), base=String(dt0.getFullYear())+String(dt0.getMonth()+1).padStart(2,'0')+String(Math.max(0,+no||0)).padStart(6,'0');
+  base=base.slice(0,12).padStart(12,'0'); return base+ean13Check(base); }
 function lblCard(){
   var c=lblCfg(), num=function(id,l,v,suf){ return '<div><label>'+esc(t(l))+(suf?' ('+suf+')':'')+'</label><input id="'+id+'" data-l="'+id.slice(2)+'" inputmode="decimal" value="'+esc(v)+'"></div>'; },
       ck=function(k,l){ return '<label class="chk"><input type="checkbox" data-l="'+k+'" '+(+c[k]?'checked':'')+'> '+esc(t(l))+'</label>'; };
