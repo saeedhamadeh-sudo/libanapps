@@ -2409,7 +2409,7 @@ async function waBuy(env, b, op) {
   const debt = Number(c.debt) || 0;
   if (op === 'buy_info') return json(200, { ok: true, licensed: !!c.licensed, role: c.role, price: plan ? Number(plan.price) : null,
     sub_active: !!c.sub_active, expires_at: c.expires_at || null, suspended: c.sub_status === 'suspended',
-    debt, debt_number: String(c.debt_number || '') });
+    has_debt: debt > 0, debt_number: String(c.debt_number || '') });   // مبلغ الاستحقاق ما بيطلع للزبون
   if (c.licensed) return json(200, { ok: true, licensed: true, paid: true });
   if (op === 'buy_check') {
     const pid = Number(b.id) || 0;
@@ -2451,16 +2451,26 @@ async function waBuy(env, b, op) {
   const w = await platformWhish(env);
   if (!w) return json(409, { ok: false, error: 'no_pay' });
   const site = env.WEBSITE_URL || 'https://libanapps.com';
+  const req = { amount: Math.round(Number(made.amount_usd) * 100) / 100, currency: 'USD', invoice: `LibanApps — ${payDebt ? 'chat debt' : 'chat'} #${made.id}`, externalId: Number(made.id),
+    successCallbackUrl: `${site}/api/buy/callback-success`, failureCallbackUrl: `${site}/api/buy/callback-failure`,
+    successRedirectUrl: `${site}/chat?paid=${made.id}`, failureRedirectUrl: `${site}/chat?failed=${made.id}` };
+  // طلب مباشر لـWhish حتى نشوف ردّو كامل (المكتبة بتفشل إذا رجع data فاضي)
+  let raw = '', jr = null;
   try {
-    const res = await w.client.createPayment({ amount: Number(made.amount_usd), currency: 'USD', invoice: `LibanApps — ${payDebt ? 'chat debt' : 'chat'} #${made.id}`, externalId: Number(made.id),
-      successCallbackUrl: `${site}/api/buy/callback-success`, failureCallbackUrl: `${site}/api/buy/callback-failure`,
-      successRedirectUrl: `${site}/chat?paid=${made.id}`, failureRedirectUrl: `${site}/chat?failed=${made.id}` });
-    if (!res.success) return json(502, { ok: false, error: 'pay_rejected', detail: (res.dialog && res.dialog.message) || '' });
-    await sbPatch(env, `purchases?id=eq.${made.id}`, { status: 'awaiting_payment' });
-    return json(200, { ok: true, id: made.id, url: await payPageUrl(env, 'buy', made.id, res.collectUrl, `/chat?paid=${made.id}`, `/chat?failed=${made.id}`) });
-  } catch (e) {
-    return json(502, { ok: false, error: 'pay_rejected', detail: String((e && e.dialog && e.dialog.message) || (e && (e.code || e.message)) || '').slice(0, 200) });
+    const base = env.WHISH_ENV === 'sandbox' ? 'https://lb.sandbox.whish.money/itel-service/api' : 'https://whish.money/itel-service/api';
+    const r = await fetch(base + '/payment/whish', { method: 'POST', body: JSON.stringify(req),
+      headers: { 'Content-Type': 'application/json', channel: w.row.whish_channel, secret: w.row.whish_secret, websiteurl: w.row.website_url || env.WEBSITE_URL } });
+    raw = await r.text(); try { jr = JSON.parse(raw); } catch {}
+  } catch (e) { raw = 'ERR ' + String(e && e.message || e); }
+  const collectUrl = jr && jr.status && jr.data ? (jr.data.collectUrl || jr.data.whishUrl) : '';
+  if (!collectUrl) {
+    await waDebug(env, c.inbox_id, 'whish_create', JSON.stringify(req) + '\n' + raw.slice(0, 4000));
+    await sbPatch(env, `purchases?id=eq.${made.id}`, { status: 'failed' }).catch(() => {});
+    const dm = jr && jr.dialog && (jr.dialog.message || jr.dialog.title);
+    return json(502, { ok: false, error: 'pay_rejected', detail: String(dm || (jr && jr.code) || raw || '').slice(0, 200) });
   }
+  await sbPatch(env, `purchases?id=eq.${made.id}`, { status: 'awaiting_payment' });
+  return json(200, { ok: true, id: made.id, url: await payPageUrl(env, 'buy', made.id, collectUrl, `/chat?paid=${made.id}`, `/chat?failed=${made.id}`) });
 }
 // رسالة من API تبع WhatChimp → صف عنا
 function waApiMsg(m) {
