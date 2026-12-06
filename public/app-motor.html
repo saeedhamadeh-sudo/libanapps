@@ -3732,10 +3732,16 @@ VIEWS.cash=async function(main){
         : r.kind==='handover'?t('m_handover')+' · '+(r.staff||'') : r.kind==='close'?t('m_close')+(r.extra&&r.extra.counted!=null?' — '+t('close_counted')+': '+money(r.extra.counted):'') : t('m_'+r.kind);
       return '<tr class="'+(r.voided?'void':'')+'"><td class="num">'+esc(dt(r.at))+'</td><td>'+esc(lab)+(r.note?' <span class="muted">'+esc(r.note)+'</span>':'')+'</td><td>'+esc(r.t==='pay'?r.staff:r.by||'')+'</td>'+
         '<td class="num">'+(n2(r.credit)?esc(money(r.credit)):'')+'</td><td class="num">'+(n2(r.debit)?esc(money(r.debit)):'')+'</td><td class="num"><b>'+esc(money(run))+'</b></td></tr>'; });
-    box.innerHTML='<div class="stats">'+stat(t('opening'),money(d.opening))+stat(t('creditc'),money(inn))+stat(t('debit'),money(out))+stat(t('cash_bal'),money(d.balance_now))+'</div>'+
+    var KX=d.fix||{}, kEd=ME.is_main&&featExt(), KNIL='00000000-0000-0000-0000-000000000000';
+    function kv(k,base){ return KX[k]!=null?n2(KX[k]):base; }
+    function kst(k,label,base){ var v=kv(k,base);
+      return '<div class="stat"><span>'+(kEd?'<button class="btn ghost sm" data-kfe="'+k+'" data-kfb="'+base+'" title="'+esc(t('md_edit'))+'" style="padding:0 6px;margin-inline-end:4px">\u270f\ufe0f</button>':'')+esc(label)+'</span><b class="num">'+esc(money(v))+'</b></div>'; }
+    box.innerHTML='<div class="stats">'+kst('opening',t('opening'),d.opening)+kst('credit',t('creditc'),inn)+kst('debit',t('debit'),out)+kst('bal',t('cash_bal'),d.balance_now)+'</div>'+
       (d.last_close?'<div class="muted" style="margin-bottom:8px">🔒 '+esc(t('last_close',{at:dt(d.last_close.at),by:d.last_close.by}))+'</div>':'')+
       '<div class="tw"><table><thead><tr><th>'+esc(t('date'))+'</th><th>'+esc(t('type'))+'</th><th>'+esc(t('by'))+'</th><th>'+esc(t('creditc'))+'</th><th>'+esc(t('debit'))+'</th><th>'+esc(t('running'))+'</th></tr></thead><tbody>'+
       (trs.join('')||'<tr><td colspan="6" class="muted">'+esc(t('no_results'))+'</td></tr>')+'</tbody></table></div>';
+    if(kEd){ box.addEventListener('click',function(e){ var bb=e.target.closest('[data-kfe]'); if(!bb) return; e.stopPropagation(); var k=bb.dataset.kfe, labels={opening:t('opening'),credit:t('creditc'),debit:t('debit'),bal:t('cash_bal')};
+      editBoxFix(KNIL,k,kv(k,n2(bb.dataset.kfb)),labels[k],function(){ load(); }); }); }
   }
   $('#kf',main).addEventListener('change',function(){ KF.from=this.value; load(); });
   $('#kt',main).addEventListener('change',function(){ KF.to=this.value; load(); });
