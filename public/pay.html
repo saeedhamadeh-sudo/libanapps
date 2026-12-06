@@ -58,7 +58,7 @@ h4{margin:18px 0 10px;font-size:15px;text-align:center}
 </head>
 <body>
 <div class="top"></div>
-<div class="wrap"><div class="card" id="c"><div class="logo" id="logo"><span class="tx">Liban<b>Apps</b></span></div><div class="st"><span class="dot"></span><span>…</span></div></div>
+<div class="wrap"><div class="card" id="c"><div class="st"><span class="dot"></span><span>…</span></div></div>
 <div class="foot" id="foot"></div></div>
 <script src="/assets/config.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
@@ -94,20 +94,20 @@ function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){retu
 function $(s){ return document.querySelector(s); }
 var Q=location.search, INFO=null, EXP=0, tick=null, poll=null, DONE=false, LOGO='';
 function setLang(){ document.documentElement.lang=LANG; document.documentElement.dir=LANG==='ar'?'rtl':'ltr'; document.title=t('title')+' — LibanApps'; $('#foot').textContent='🔒 '+t('secure'); }
-function logoHtml(){ return LOGO?'<img src="'+esc(LOGO)+'" alt="LibanApps">':'<span class="tx">Liban<b>Apps</b></span>'; }
+function logoHtml(){ if(INFO&&INFO.plain) return ''; return LOGO?'<img src="'+esc(LOGO)+'" alt="LibanApps">':'<span class="tx">Liban<b>Apps</b></span>'; }
 function langs(){ return '<div class="langs">'+[['ar','العربية'],['en','English'],['fr','Français']].map(function(x){ return '<button data-l="'+x[0]+'"'+(LANG===x[0]?' class="on"':'')+'>'+x[1]+'</button>'; }).join('')+'</div>'; }
 function bindLangs(){ Array.prototype.forEach.call(document.querySelectorAll('[data-l]'),function(b){ b.onclick=function(){ LANG=b.dataset.l; try{ localStorage.setItem('la_pay_lang',LANG); }catch(e){} setLang(); render(); }; }); }
 function msg(icon,title,sub,go){ DONE=true; clearInterval(tick); clearInterval(poll);
-  $('#c').innerHTML='<div class="logo">'+logoHtml()+'</div><div class="done"><div class="ic">'+icon+'</div><h2>'+esc(title)+'</h2><div style="color:var(--mut);font-size:14px">'+esc(sub||'')+'</div>'+
+  $('#c').innerHTML=(INFO&&INFO.plain?'':'<div class="logo">'+logoHtml()+'</div>')+'<div class="done"><div class="ic">'+icon+'</div><h2>'+esc(title)+'</h2><div style="color:var(--mut);font-size:14px">'+esc(sub||'')+'</div>'+
     (go?'<a class="btn gh" style="margin-top:16px" href="'+esc(go)+'">'+esc(t('back'))+'</a>':'')+'</div>'; }
 function fmt(c){ c=String(c||''); return c?c.slice(0,3)+'-'+c.slice(3):'--- ---'; }
 function render(){
   if(DONE||!INFO) return;
   var i=INFO;
-  $('#c').innerHTML='<div class="logo">'+logoHtml()+'</div>'+
-    '<div class="to">'+esc(t('to'))+' <b>LibanApps</b></div>'+
+  $('#c').innerHTML=(i.plain?'':'<div class="logo">'+logoHtml()+'</div>'+
+    '<div class="to">'+esc(t('to'))+' <b>LibanApps</b></div>')+
     (i.note?'<div class="row"><span>'+esc(i.note.replace(/^LibanApps\s*—\s*/,''))+'</span></div>':'')+
-    '<div class="row tot"><span>'+esc(t('total'))+'</span><span class="v">'+esc(i.total||'')+'</span></div>'+
+    (i.plain?'':'<div class="row tot"><span>'+esc(t('total'))+'</span><span class="v">'+esc(i.total||'')+'</span></div>')+
     '<h4>'+esc(t('how'))+'</h4>'+
     '<div class="app"><a class="btn wh" href="'+esc(i.qr)+'">'+esc(t('app'))+'</a><div style="height:12px"></div></div>'+
     '<div class="box">'+
@@ -150,7 +150,7 @@ async function check(){
 async function start(){
   setLang();
   try{ var C=window.LIBANAPPS||{}; fetch(C.SUPABASE_URL+'/rest/v1/rpc/public_settings',{method:'POST',headers:{apikey:C.SUPABASE_ANON_KEY,Authorization:'Bearer '+C.SUPABASE_ANON_KEY,'Content-Type':'application/json'},body:'{}'})
-    .then(function(r){ return r.json(); }).then(function(s){ if(s&&s.logo_url){ LOGO=s.logo_url; var l=document.querySelector('.logo'); if(l) l.innerHTML=logoHtml(); } }).catch(function(){}); }catch(e){}
+    .then(function(r){ return r.json(); }).then(function(s){ if(s&&s.logo_url){ LOGO=s.logo_url; var l=document.querySelector('.logo'); if(l&&!(INFO&&INFO.plain)) l.innerHTML=logoHtml(); } }).catch(function(){}); }catch(e){}
   var r, j={};
   try{ r=await fetch('/api/pay/info'+Q,{cache:'no-store'}); j=await r.json(); }catch(e){}
   if(!j.ok){ msg('⚠️',t('bad')); return; }

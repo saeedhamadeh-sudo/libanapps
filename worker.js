@@ -1714,6 +1714,10 @@ async function payInfo(env, url) {
   const total = pick(/id="total"[^>]*>([^<]+)</) || pick(/id="price"[^>]*>([^<]+)</);
   const note = pick(/id="note-amount"[^>]*>([^<]+)</);
   const expired = !h || (!/id="active-state"/.test(h) && /This link has expired/.test(h));
+  // دفعات Official WhatsApp (اشتراك/استحقاق): بلا شعار وبلا مبلغ ظاهر
+  let plain = false;
+  if (p.kind === 'buy') { const pr = (await sbGet(env, `purchases?id=eq.${p.id}&select=product_code&limit=1`))[0]; plain = !!pr && /^chat/.test(pr.product_code || ''); }
+  if (plain) return json(200, { ok: true, plain: true, qr: `https://whish.money/app/pay/${p.c}`, code, expiry: exp, total: '', note: '', expired });
   return json(200, { ok: true, qr: `https://whish.money/app/pay/${p.c}`, code, expiry: exp, total, note, expired });
 }
 async function payNewCode(env, url) {
@@ -2407,7 +2411,7 @@ async function waBuy(env, b, op) {
   const c = await cr.json();
   const plan = c.plan || null;
   const debt = Number(c.debt) || 0;
-  if (op === 'buy_info') return json(200, { ok: true, licensed: !!c.licensed, role: c.role, price: plan ? Number(plan.price) : null,
+  if (op === 'buy_info') return json(200, { ok: true, licensed: !!c.licensed, role: c.role, available: !!plan,   // السعر ما بيطلع للزبون
     sub_active: !!c.sub_active, expires_at: c.expires_at || null, suspended: c.sub_status === 'suspended',
     has_debt: debt > 0, debt_number: String(c.debt_number || '') });   // مبلغ الاستحقاق ما بيطلع للزبون
   if (c.licensed) return json(200, { ok: true, licensed: true, paid: true });
