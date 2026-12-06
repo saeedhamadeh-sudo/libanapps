@@ -93,7 +93,7 @@ function t(k,o){ var a=L[k]||[k]; var s=a[{ar:0,en:1,fr:2}[LANG]]||a[0]; if(o) f
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
 function $(s){ return document.querySelector(s); }
 var Q=location.search, INFO=null, EXP=0, tick=null, poll=null, DONE=false, LOGO='';
-function setLang(){ document.documentElement.lang=LANG; document.documentElement.dir=LANG==='ar'?'rtl':'ltr'; document.title=t('title')+' — LibanApps'; $('#foot').textContent='🔒 '+t('secure'); }
+function setLang(){ document.documentElement.lang=LANG; document.documentElement.dir=LANG==='ar'?'rtl':'ltr'; document.title=t('title')+(window.PAYINFO&&window.PAYINFO.plain?'':' — LibanApps'); $('#foot').textContent='🔒 '+t('secure'); }
 function logoHtml(){ if(INFO&&INFO.plain) return ''; return LOGO?'<img src="'+esc(LOGO)+'" alt="LibanApps">':'<span class="tx">Liban<b>Apps</b></span>'; }
 function langs(){ return '<div class="langs">'+[['ar','العربية'],['en','English'],['fr','Français']].map(function(x){ return '<button data-l="'+x[0]+'"'+(LANG===x[0]?' class="on"':'')+'>'+x[1]+'</button>'; }).join('')+'</div>'; }
 function bindLangs(){ Array.prototype.forEach.call(document.querySelectorAll('[data-l]'),function(b){ b.onclick=function(){ LANG=b.dataset.l; try{ localStorage.setItem('la_pay_lang',LANG); }catch(e){} setLang(); render(); }; }); }
@@ -149,6 +149,12 @@ async function check(){
 }
 async function start(){
   setLang();
+  if(window.PAYINFO){ INFO=window.PAYINFO; EXP=INFO.expiry||0;
+    if(INFO.expired){ msg('⌛',t('link_exp'),'',null); return; }
+    render(); if(!INFO.code||EXP<Date.now()) newCode();
+    check(); poll=setInterval(check,4000);
+    document.addEventListener('visibilitychange',function(){ if(!document.hidden) check(); });
+    return; }
   try{ var C=window.LIBANAPPS||{}; fetch(C.SUPABASE_URL+'/rest/v1/rpc/public_settings',{method:'POST',headers:{apikey:C.SUPABASE_ANON_KEY,Authorization:'Bearer '+C.SUPABASE_ANON_KEY,'Content-Type':'application/json'},body:'{}'})
     .then(function(r){ return r.json(); }).then(function(s){ if(s&&s.logo_url){ LOGO=s.logo_url; var l=document.querySelector('.logo'); if(l&&!(INFO&&INFO.plain)) l.innerHTML=logoHtml(); } }).catch(function(){}); }catch(e){}
   var r, j={};

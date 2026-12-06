@@ -1677,7 +1677,8 @@ async function payPageUrl(env, kind, id, collectUrl, okPath, failPath) {
   if (!c) return collectUrl;   // شكل رابط غير معروف — منرجع لصفحة Whish
   const q = new URLSearchParams({ k: kind, id: String(id), c, ok: okPath, fail: failPath });
   q.set('s', await gdSign(env, ['pay', kind, id, c, okPath, failPath].join('|')));
-  return `${env.WEBSITE_URL || 'https://libanapps.com'}/pay?${q.toString()}`;
+  // دفعات Official WhatsApp: الصفحة تحت /chat حتى تفتح جوّا التطبيق مباشرة (بلا فتح متصفح/شاشة LibanApps)
+  return `${env.WEBSITE_URL || 'https://libanapps.com'}${okPath.startsWith('/chat') ? '/chat/pay' : '/pay'}?${q.toString()}`;
 }
 async function payParams(env, url) {
   const g = (k) => String(url.searchParams.get(k) || '');
@@ -1719,6 +1720,16 @@ async function payInfo(env, url) {
   if (p.kind === 'buy') { const pr = (await sbGet(env, `purchases?id=eq.${p.id}&select=product_code&limit=1`))[0]; plain = !!pr && /^chat/.test(pr.product_code || ''); }
   if (plain) return json(200, { ok: true, plain: true, qr: `https://whish.money/app/pay/${p.c}`, code, expiry: exp, total: '', note: '', expired });
   return json(200, { ok: true, qr: `https://whish.money/app/pay/${p.c}`, code, expiry: exp, total, note, expired });
+}
+// صفحة الدفع لـOfficial WhatsApp: المعلومات جاهزة جوّا الصفحة (بلا شاشة تحميل)
+async function chatPayPage(env, url) {
+  let info = null;
+  try { info = await (await payInfo(env, url)).json(); } catch {}
+  const a = await env.ASSETS.fetch(new URL('/pay.html', url.origin));
+  let page = await a.text();
+  const js = JSON.stringify(info && info.ok ? info : null).replace(/</g, '\\u003c');
+  page = page.replace('<script src="/assets/config.js"></script>', '<script>window.PAYINFO=' + js + ';</script><script src="/assets/config.js"></script>');
+  return new Response(page, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
 }
 async function payNewCode(env, url) {
   const p = await payParams(env, url);
@@ -5945,6 +5956,7 @@ const LA_WORKER = {
     }
 
     // 1) الـAPI — أي مسار تحت /api/ يرجّع JSON دائماً، حتى لو صار خطأ داخلي
+    if (url.pathname === '/chat/pay') return await chatPayPage(env, url);
     if (url.pathname.startsWith('/api/')) {
       try {
         // النسخة المحلية (LibanApps Local) بتسأل: شو بصمة آخر نسخة من صفحات البرنامجين؟
