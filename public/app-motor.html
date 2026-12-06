@@ -6852,8 +6852,18 @@ VIEWS.finrep=async function(main){
   var a=await call('motor_fin_get',{p_period:FR.period}), per=a.period;
   var doc=frLbl(a.saved&&a.saved.data&&a.saved.data.income?a.saved.data:frAuto(a,per)), dirty=false;
   var DEBT=null; if(featExt()){ try{ DEBT=await call('motor_month_detail',{p_period:per}); }catch(e){} }
-  function debtRows(){ if(!DEBT) return []; var D=DEBT.debt||{};
-    return [[t('md_debt_cycle',{m:monthName(per,true)}),n2((DEBT.debt_cycle_nb||{}).unpaid)],[t('md_debt_before',{m:monthName(per,true)}),n2((DEBT.debt_before_nb||{}).unpaid)],[t('md_debt_bad'),n2(D.bad_amount)],[t('md_debt_all'),n2(D.amount)+n2(D.bad_amount),1]]; }
+  function seedBal(){ if(!DEBT) return []; var D=DEBT.debt||{};
+    return [{l:t('md_debt_cycle',{m:monthName(per,true)}),a:n2((DEBT.debt_cycle_nb||{}).unpaid)},{l:t('md_debt_before',{m:monthName(per,true)}),a:n2((DEBT.debt_before_nb||{}).unpaid)},{l:t('md_debt_bad'),a:n2(D.bad_amount)}]; }
+  if(featExt()&&!Array.isArray(doc.balrows)) doc.balrows=seedBal();
+  var FRBAL={}; try{ FRBAL=JSON.parse(localStorage.getItem('frbal:'+SLUG)||'{}')||{}; }catch(e){}
+  function frballOpts(){ return Object.keys(FRBAL).map(function(l){ return '<option value="'+esc(l)+'">'; }).join(''); }
+  function balTotal(){ var s=0; (doc.balrows||[]).forEach(function(r){ s+=n2(r.a); }); return Math.round(s*100)/100; }
+  function balForCanvas(){ if(!featExt()||!Array.isArray(doc.balrows)) return []; return doc.balrows.map(function(r){ return [r.l,n2(r.a)]; }).concat([[t('md_debt_all'),balTotal()]]); }
+  function saveTpl(){ try{ (doc.balrows||[]).forEach(function(r){ if(String(r.l||'').trim()) FRBAL[r.l]=n2(r.a); }); localStorage.setItem('frbal:'+SLUG,JSON.stringify(FRBAL)); }catch(e){} }
+  function balHtml(){ if(!featExt()||!Array.isArray(doc.balrows)) return '';
+    return doc.balrows.map(function(r,i){ return '<tr><td>'+inp(r.l,'balrows.'+i+'.l','',false,'frball')+'</td><td class="num">'+inp(r.a,'balrows.'+i+'.a','',true)+' <span class="muted">'+esc(cur)+'</span></td><td style="width:34px"><button class="btn ghost sm" data-del="balrows.'+i+'">\u2715</button></td></tr>'; }).join('')+
+      '<tr><td colspan="3"><button class="btn ghost sm" data-add="balrows">'+esc(t('fr_add'))+'</button></td></tr>'+
+      '<tr class="frtot"><td><b>'+esc(t('md_debt_all'))+'</b></td><td class="num"><b data-tot="balrows"></b></td><td></td></tr>'; }
   var cur=SITE.cur_label||sym(mainCur());
   main.innerHTML='<div class="card"><p class="muted" style="margin:0">'+esc(t('fr_hint'))+'</p>'+(SITE.logo_url?'':'<p class="err" style="margin:6px 0 0">'+esc(t('fr_no_logo'))+'</p>')+'</div>'+
     '<div class="toolbar"><input type="month" id="frp" value="'+esc(per)+'" style="flex:0 1 180px"><span id="frst" class="muted"></span><span class="sp"></span>'+
@@ -6862,7 +6872,7 @@ VIEWS.finrep=async function(main){
     '<div class="card frdoc" id="frd"></div>';
   var box=$('#frd',main);
   function status(){ $('#frst',main).textContent=dirty?'● '+t('fr_unsaved'):(a.saved?t('fr_saved',{b:a.saved.by||'',d:dt(a.saved.at)}):t('fr_unsaved')); }
-  function inp(v,k,cls,num){ return '<input class="'+(cls||'')+'" data-k="'+k+'"'+(num?' type="number" step="0.01" inputmode="decimal" style="text-align:end;max-width:170px"':'')+' value="'+esc(v==null?'':v)+'">'; }
+  function inp(v,k,cls,num,list){ return '<input class="'+(cls||'')+'" data-k="'+k+'"'+(list?' list="'+esc(list)+'" autocomplete="off"':'')+(num?' type="number" step="0.01" inputmode="decimal" style="text-align:end;max-width:170px"':'')+' value="'+esc(v==null?'':v)+'">'; }
   function sec(key,title,rows,isNum){
     return '<table class="frt"><thead><tr><th colspan="3">'+esc(title)+'</th></tr></thead><tbody>'+rows.map(function(r,i){
       return '<tr><td>'+inp(r.l,key+'.'+i+'.l')+'</td><td class="num">'+inp(isNum?r.a:r.v,key+'.'+i+'.'+(isNum?'a':'v'),'',isNum)+(isNum?' <span class="muted">'+esc(cur)+'</span>':'')+'</td><td style="width:34px"><button class="btn ghost sm" data-del="'+key+'.'+i+'">✕</button></td></tr>'; }).join('')+
@@ -6875,7 +6885,7 @@ VIEWS.finrep=async function(main){
       '<table class="frt"><thead><tr><th colspan="3">'+esc(t('fr_bal'))+'</th></tr></thead><tbody>'+
         [['inc','inc_label'],['exp','exp_label'],['cur','cur_label']].map(function(z){
           return '<tr><td>'+inp(doc[z[1]],z[1])+'</td><td class="num"><input type="number" step="0.01" inputmode="decimal" data-ov="'+z[0]+'" style="text-align:end;max-width:170px;font-weight:700"> <span class="muted">'+esc(cur)+'</span></td>'+
-            '<td style="width:34px"><button class="btn ghost sm" data-rs="'+z[0]+'" title="'+esc(t('fr_reset'))+'">↺</button></td></tr>'; }).join('')+debtRows().map(function(r){ return '<tr'+(r[2]?' class="frtot"':'')+'><td>'+(r[2]?'<b>'+esc(r[0])+'</b>':esc(r[0]))+'</td><td class="num">'+(r[2]?'<b>'+esc(money(r[1]))+'</b>':esc(money(r[1])))+'</td><td></td></tr>'; }).join('')+'</tbody></table>'+
+            '<td style="width:34px"><button class="btn ghost sm" data-rs="'+z[0]+'" title="'+esc(t('fr_reset'))+'">↺</button></td></tr>'; }).join('')+balHtml()+'</tbody></table>'+(featExt()?'<datalist id="frball">'+frballOpts()+'</datalist>':'')+
       '<div style="margin-top:6px">'+inp(doc.open_title,'open_title','frti2')+'</div>'+sec('opening','',doc.opening,false).replace('<thead><tr><th colspan="3"></th></tr></thead>','')+
       '<div class="frsign">'+inp(doc.sign,'sign')+inp(doc.date,'date')+'</div>';
     totals(); status(); }
@@ -6883,10 +6893,13 @@ VIEWS.finrep=async function(main){
     $('[data-tot=income]',box).textContent=money(T.inc); $('[data-tot=expenses]',box).textContent=money(T.exp);
     ['inc','exp','cur'].forEach(function(k){ var el=$('[data-ov='+k+']',box), ov=frOv(doc[k+'_ov']);
       if(document.activeElement!==el) el.value=String(T[k]); el.style.color=k==='cur'&&T.cur<0?'var(--bad)':'';
-      el.style.background=ov?'#fff7d6':''; $('[data-rs='+k+']',box).style.visibility=ov?'visible':'hidden'; }); }
+      el.style.background=ov?'#fff7d6':''; $('[data-rs='+k+']',box).style.visibility=ov?'visible':'hidden'; });
+    var bt=$('[data-tot=balrows]',box); if(bt) bt.textContent=money(balTotal()); }
   box.addEventListener('input',function(e){ var o=e.target.dataset.ov; if(o){ doc[o+'_ov']=e.target.value===''?null:n2(e.target.value); dirty=true; totals(); status(); return; }
     var k=e.target.dataset.k; if(!k) return; var p=k.split('.'), v=e.target.type==='number'?n2(e.target.value):e.target.value;
-    if(p.length===1) doc[p[0]]=v; else doc[p[0]][+p[1]][p[2]]=v; dirty=true; totals(); status(); });
+    if(p.length===1) doc[p[0]]=v; else doc[p[0]][+p[1]][p[2]]=v;
+    if(p[0]==='balrows'&&p[2]==='l'&&FRBAL[v]!=null&&!n2(doc.balrows[+p[1]].a)){ doc.balrows[+p[1]].a=FRBAL[v]; var ni=$('[data-k="balrows.'+p[1]+'.a"]',box); if(ni) ni.value=FRBAL[v]; }
+    dirty=true; totals(); status(); });
   box.addEventListener('click',function(e){ var rs=e.target.closest('[data-rs]'); if(rs){ doc[rs.dataset.rs+'_ov']=null; dirty=true; totals(); status(); return; }
     var ad=e.target.closest('[data-add]'), dl=e.target.closest('[data-del]');
     if(ad){ doc[ad.dataset.add].push(ad.dataset.add==='opening'?{l:'',v:''}:{l:'',a:0}); dirty=true; paint(); var ins=$$('[data-k^="'+ad.dataset.add+'."]',box); if(ins.length) ins[ins.length-(ad.dataset.add==='opening'?2:2)].focus(); }
@@ -6894,9 +6907,9 @@ VIEWS.finrep=async function(main){
   $('#frp',main).addEventListener('change',function(){ if(/^\d{4}-\d{2}$/.test(this.value)){ FR.period=this.value; go('finrep'); } });
   $('#fra',main).addEventListener('click',async function(){ if(!(await confirmBox(t('fr_auto_q')))) return; doc=frAuto(a,per); dirty=true; paint(); });
   $('#frs',main).addEventListener('click',async function(){ var b=this; busy(b,true,t('saving'));
-    try{ doc.cur_balance=frTotals(doc).cur; await call('motor_fin_save',{p_period:per,p_data:doc}); a.saved={data:doc,by:ME.name,at:new Date().toISOString()}; dirty=false; status(); toast(t('saved')); }
+    try{ doc.cur_balance=frTotals(doc).cur; await call('motor_fin_save',{p_period:per,p_data:doc}); a.saved={data:doc,by:ME.name,at:new Date().toISOString()}; saveTpl(); dirty=false; status(); toast(t('saved')); }
     catch(err){ toast(errText(err),'e'); } busy(b,false); });
-  async function out(kind,b){ busy(b,true); try{ var cv=await frCanvas(doc,debtRows()), name='report-'+SLUG+'-'+per;
+  async function out(kind,b){ busy(b,true); try{ var cv=await frCanvas(doc,balForCanvas()), name='report-'+SLUG+'-'+per;
       if(kind==='pdf') downloadBlob(canvasToPdf(cv,595.28),name+'.pdf');
       else await new Promise(function(res){ cv.toBlob(function(bl){ downloadBlob(bl,name+'.png'); res(); },'image/png'); }); }
     catch(err){ toast(errText(err),'e'); } busy(b,false); }
