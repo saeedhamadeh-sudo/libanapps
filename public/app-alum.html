@@ -6989,7 +6989,8 @@ function quotePrintPageView(doc){
     <button class="btn btn-debit" data-create-invoice-from-quote="${doc.id}">🧾 إنشاء فاتورة من هذا العرض</button>
     <button class="btn btn-danger" data-del-doc="${doc.id}" data-doc-kind="quote">🗑 حذف</button>
     ${(showSpecsCover||showGXCover)? `<button class="btn" onclick="printQuoteSpecsOnly('Quote-Specs-${safeText(doc.number)}')">🖨 طباعة Specifications</button>` : ''}
-    <button class="btn btn-primary" onclick="printQuoteMeasurementsOnly('Quote-Measurements-${safeText(doc.number)}')">🖨 طباعة صفحة القياسات</button>
+    ${(showSpecsCover||showGXCover)? `<button class="btn btn-primary" onclick="printQuoteFull('Quote-${safeText(doc.number)}')">🖨 طباعة العرض</button>` : ''}
+    <button class="btn ${(showSpecsCover||showGXCover)?'':'btn-primary'}" onclick="printQuoteMeasurementsOnly('Quote-Measurements-${safeText(doc.number)}')">🖨 طباعة صفحة القياسات</button>
   </div>
   ${showGXCover? gxCoverPrintView() : ''}
   ${showSpecsCover? specsCoverPrintView(doc) : ''}
@@ -7638,11 +7639,11 @@ function printLandscape(name){
     styleEl.remove();
   }, 1000);
 }
-function printPortrait(name){
+function printPortrait(name, extraCss){
   const prevTitle = document.title;
   document.title = name;
   const styleEl = document.createElement('style');
-  styleEl.id = 'print-orientation-style';
+  styleEl.id = 'print-portrait-style';   // مش 'print-orientation-style' — هيداك معناه landscape عند fitDocsToPage
   styleEl.textContent = '@page{ size: A4 portrait; margin:8mm; }'
     + ' .quote-meas-page{max-width:none !important; width:100% !important; overflow:visible !important;}'
     + ' .quote-meas-page .table-scroll{overflow:visible !important;}'
@@ -7654,13 +7655,18 @@ function printPortrait(name){
     + ' .quote-meas-page .ded-table th:nth-child(5){width:9%;} .quote-meas-page .ded-table th:nth-child(6){width:11%;}'
     + ' .quote-meas-page .ded-table th:nth-child(7){width:12%;} .quote-meas-page .ded-table th:nth-child(8){width:18%;}'
     + ' .quote-meas-page .ded-table td:nth-child(2){white-space:normal;}'
-    + ' .quote-meas-page thead{display:table-header-group;} .quote-meas-page tr{break-inside:avoid; page-break-inside:avoid;}';
+    + ' .quote-meas-page thead{display:table-header-group;} .quote-meas-page tr{break-inside:avoid; page-break-inside:avoid;}'
+    + (extraCss||'');
   document.head.appendChild(styleEl);
   window.print();
   setTimeout(()=>{
     document.title = prevTitle;
     styleEl.remove();
   }, 1000);
+}
+/* طباعة العرض كامل: صفحة الـSpecifications (مع الغلاف إن وجد) وبعدها صفحة المقاسات — A4 بالطول */
+function printQuoteFull(name){
+  printPortrait(name, ' .quote-meas-page{break-before:page; page-break-before:always;}');
 }
 function printQuoteSpecsOnly(name){
   const specsEl = document.querySelector('.quote-specs-page');
