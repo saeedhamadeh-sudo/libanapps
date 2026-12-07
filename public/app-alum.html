@@ -5775,6 +5775,25 @@ function ledgerTable(ledger, isQty){
 /* ---------- Invoice form (generic: customer invoices + supplier purchase invoices) ---------- */
 function blankItem(){ return {id:uid(), desc:'', weight:'', width:'', length:'', count:1, sqm:'', price:0, total:0}; }
 function blankSpecSystem(){ return {id:uid(), systemName:'', profile:'', aluType:'', color:'', description:'', glazing:'', accessories:'', handles:'', gaskets:'', fixings:'', silicone:'', screws:'', flyScreen:'', note:'', price:''}; }
+/* قياسات عرض السعر = أسطر ورقة الخصميات المختارة دائماً (أي سطر يُضاف/يُعدَّل/يُحذف بالورقة يظهر تلقائياً)،
+   مع الاحتفاظ بالنوع والعدد المختارين لكل سطر. السطر مربوط بـrowId؛ العروض القديمة تُطابَق بالقياس ثم بالترتيب. */
+function dedPageItemsSynced(dp){
+  const old = (dp && Array.isArray(dp.items)) ? dp.items : [];
+  const deduction = dp && dp.deductionId ? DB.deductions.find(d=>d.id===dp.deductionId) : null;
+  if(!deduction || !Array.isArray(deduction.rows)) return old;
+  const r4 = v=>Math.round(((Number(v)||0)/100)*10000)/10000;
+  const rows = deduction.rows.filter(r=>(Number(r.width)||0)>0 || (Number(r.height)||0)>0);
+  const used = new Set();
+  const legacy = old.filter(it=>!it.rowId);
+  return rows.map((r,i)=>{
+    const w = r4(r.width), l = r4(r.height);
+    let ex = old.find(it=>it.rowId && it.rowId===r.id);
+    if(!ex) ex = legacy.find(it=>!used.has(it) && Number(it.width)===w && Number(it.length)===l);
+    if(!ex && !old.some(it=>it.rowId) && legacy[i] && !used.has(legacy[i])) ex = legacy[i];
+    if(ex) used.add(ex);
+    return {id:(ex&&ex.id)||uid(), rowId:r.id, type:(ex&&ex.type)||'', width:w, length:l, count:(ex&&Number(ex.count))||1};
+  });
+}
 function blankSpecs(){ return {project:'', location:'', phone:'', scope:'', date:todayISO(), systems:[], deductionPage:{deductionId:'', price:'', items:[]}}; }
 const SPEC_FIELD_LABELS = {
   systemName:'اسم النظام (System)', profile:'Profile', aluType:'Alu Type', color:'Color', description:'Description',
@@ -5911,7 +5930,7 @@ function quoteSpecsFormCard(specs){
   <div class="card">
     <h2><span class="dot"></span> صفحة القياسات (إلزامي)</h2>
     <div style="font-size:12px; color:var(--ink-soft); margin-bottom:10px;">
-      يجب أن تختار ورقة خصميات — هي صفحة الأسعار الوحيدة لعرض السعر، وتُطبع A4 بالعرض (landscape) بعد صفحة الـSpecifications.
+      يجب أن تختار ورقة خصميات — هي صفحة الأسعار الوحيدة لعرض السعر، وتُطبع A4 بالطول (portrait) بعد صفحة الـSpecifications.
     </div>
     <div class="grid grid-2">
       <div class="field"><label>اختر ورقة الخصميات *</label>
@@ -5926,6 +5945,7 @@ function quoteSpecsFormCard(specs){
       </div>
       <div class="field"><label>Price ($/M)</label><input type="text" id="sp_ded_price" class="num" value="${escapeHtml(specs.deductionPage?specs.deductionPage.price||'':'')}" placeholder="مثلا 120"></div>
     </div>
+    ${(specs.deductionPage && specs.deductionPage.deductionId && (specs.deductionPage.items = dedPageItemsSynced(specs.deductionPage)), '')}
     ${(specs.deductionPage && specs.deductionPage.items && specs.deductionPage.items.length) ? `
     <div style="font-size:12px; color:var(--ink-soft); margin:10px 0 6px;">القياسات مسحوبة تلقائيًا (عرض وطول ثابتان) — يمكنك تحديد النوع والعدد لكل سطر:</div>
     <div id="dedPageItemsBody">
@@ -6507,9 +6527,11 @@ function customerDeductionsListView(cust){
 }
 function computeQuoteTotal(q){
   const dp = q.specs && q.specs.deductionPage;
-  if(!dp || !dp.items || !dp.items.length) return 0;
+  if(!dp) return 0;
+  const items = dedPageItemsSynced(dp);
+  if(!items.length) return 0;
   const price = Number(dp.price)||0;
-  return dp.items.reduce((sum,it)=>{
+  return items.reduce((sum,it)=>{
     const w = Number(it.width)||0, l = Number(it.length)||0, c = Number(it.count)||1;
     const sqm = Math.round(w*l*c*10000)/10000;
     return sum + Math.round(sqm*price*100)/100;
@@ -6522,7 +6544,7 @@ function customerQuotesListView(cust){
     return `<tr data-nav="#/quote/${q.id}">
       <td class="num">${escapeHtml(q.number)}</td>
       <td class="num">${fmtDate(q.date)}</td>
-      <td class="num">${q.isPdf? '📄 PDF' : (dp&&dp.items? dp.items.length : 0)}</td>
+      <td class="num">${q.isPdf? '📄 PDF' : (dp? dedPageItemsSynced(dp).length : 0)}</td>
       <td class="num">${q.isPdf? '—' : fmtMoney(computeQuoteTotal(q))}</td>
     </tr>`;
   }).join('');
@@ -6539,7 +6561,7 @@ function quotesHubView(){
     const dp = q.specs && q.specs.deductionPage;
     const custDisplay = q.isCustomText ? (q.customerName||'—') : (cust?cust.name:'—');
     const href = q.isCustomText ? `#/custom-quote/${q.id}` : `#/quote/${q.id}`;
-    const typeCell = q.isCustomText? '📝 مخصص' : (q.isPdf? '📄 PDF' : (dp&&dp.items? dp.items.length : 0));
+    const typeCell = q.isCustomText? '📝 مخصص' : (q.isPdf? '📄 PDF' : (dp? dedPageItemsSynced(dp).length : 0));
     const totalCell = (q.isCustomText || q.isPdf) ? '—' : fmtMoney(computeQuoteTotal(q));
     return `<tr data-nav="${href}">
       <td><b>${escapeHtml(custDisplay)}</b></td>
@@ -6924,9 +6946,7 @@ function quoteDeductionPagePrintView(doc){
   const deduction = DB.deductions.find(d=>d.id===dp.deductionId);
   if(!deduction) return '';
   const price = Number(dp.price)||0;
-  const items = dp.items && dp.items.length ? dp.items : deduction.rows.map(r=>({
-    type:'', width:(Number(r.width)||0)/100, length:(Number(r.height)||0)/100, count:1
-  }));
+  const items = dedPageItemsSynced(dp);
   let grandTotal = 0;
   const rows = items.map((it,idx)=>{
     const w = Number(it.width)||0, l = Number(it.length)||0, c = Number(it.count)||1;
@@ -7618,6 +7638,19 @@ function printLandscape(name){
     styleEl.remove();
   }, 1000);
 }
+function printPortrait(name){
+  const prevTitle = document.title;
+  document.title = name;
+  const styleEl = document.createElement('style');
+  styleEl.id = 'print-orientation-style';
+  styleEl.textContent = '@page{ size: A4 portrait; margin:8mm; } .quote-meas-page{max-width:none !important;} .quote-meas-page .ded-table th,.quote-meas-page .ded-table td{padding:5px 6px; font-size:11.5px; white-space:nowrap;}';
+  document.head.appendChild(styleEl);
+  window.print();
+  setTimeout(()=>{
+    document.title = prevTitle;
+    styleEl.remove();
+  }, 1000);
+}
 function printQuoteSpecsOnly(name){
   const specsEl = document.querySelector('.quote-specs-page');
   const gxEl = document.querySelector('.quote-gx-cover-page');
@@ -7632,7 +7665,7 @@ function printQuoteMeasurementsOnly(name){
   const measEl = document.querySelector('.quote-meas-page');
   if(specsEl) specsEl.style.display='none';
   if(gxEl) gxEl.style.display='none';
-  printLandscape(name);
+  printPortrait(name);
   setTimeout(()=>{
     if(specsEl) specsEl.style.display='';
     if(gxEl) gxEl.style.display='';
@@ -8153,10 +8186,7 @@ document.querySelectorAll('[data-create-doc]').forEach(btn=>{
       specs.project = cust? cust.name : '';
       specs.phone = cust? cust.phone||'' : '';
       specs.deductionPage.deductionId = deduction.id;
-      specs.deductionPage.items = deduction.rows.map(r=>({
-        id:uid(), type:'', width:Math.round(((Number(r.width)||0)/100)*10000)/10000,
-        length:Math.round(((Number(r.height)||0)/100)*10000)/10000, count:1
-      }));
+      specs.deductionPage.items = dedPageItemsSynced({deductionId:deduction.id, items:[]});
       _itemDocDraft = {id:null, customerId:deduction.customerId, number:nextQuoteNumber(), date:todayISO(), docType:'Quotation', specs, __editId:'new-'+deduction.customerId, __kind:'quote'};
       go(`#/quote/new?customer=${deduction.customerId}`);
     });
@@ -8189,10 +8219,11 @@ document.querySelectorAll('[data-create-doc]').forEach(btn=>{
       const quote = DB.quotes.find(x=>x.id===btn.getAttribute('data-create-invoice-from-quote'));
       if(!quote) return;
       const dp = quote.specs && quote.specs.deductionPage;
-      if(!dp || !dp.items || !dp.items.length){ toast('لا توجد قياسات في هذا العرض'); return; }
+      const dpItems = dp ? dedPageItemsSynced(dp) : [];
+      if(!dpItems.length){ toast('لا توجد قياسات في هذا العرض'); return; }
       if(!confirm('سيتم إنشاء فاتورة جديدة بنفس قياسات عرض السعر — هل أنت متأكد؟')) return;
       const price = Number(dp.price)||0;
-      const items = dp.items.map(it=>{
+      const items = dpItems.map(it=>{
         const w = Number(it.width)||0, l = Number(it.length)||0, c = Number(it.count)||1;
         const sqm = Math.round(w*l*c*10000)/10000;
         const total = Math.round(sqm*price*100)/100;
@@ -9055,10 +9086,7 @@ function bindQuoteSpecsFormEvents(){
   if(dedSel) dedSel.addEventListener('change', e=>{
     s.deductionPage.deductionId = e.target.value;
     const deduction = DB.deductions.find(d=>d.id===e.target.value);
-    s.deductionPage.items = deduction ? deduction.rows.map(r=>({
-      id:uid(), type:'', width:Math.round(((Number(r.width)||0)/100)*10000)/10000,
-      length:Math.round(((Number(r.height)||0)/100)*10000)/10000, count:1
-    })) : [];
+    s.deductionPage.items = deduction ? dedPageItemsSynced({deductionId:deduction.id, items:[]}) : [];
     render();
   });
   const dedPrice = document.getElementById('sp_ded_price');
