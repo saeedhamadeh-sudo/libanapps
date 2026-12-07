@@ -714,6 +714,24 @@ td .btn{margin:2px 0}
     </div>
 
     <div class="panel">
+      <h3>الدفع عبر Suyool للاشتراكات</h3>
+      <p class="muted">عند تفعيل Whish وSuyool معاً يختار الزبون طريقة الدفع عند الشراء أو التجديد. في وضع التجربة (Sandbox) تُستعمل روابط Suyool التجريبية تلقائياً؛ وعند التحويل إلى الحساب الفعلي أدخل الروابط التي أرسلتها لك Suyool.</p>
+      <div class="sw"><input type="checkbox" id="syEn"><label for="syEn" style="margin:0">تفعيل الدفع عبر Suyool</label></div>
+      <div class="sw"><input type="checkbox" id="syLive"><label for="syLive" style="margin:0">الحساب الفعلي (Live) — بدون تحديد = وضع التجربة</label></div>
+      <div class="g2">
+        <div><label>Merchant Account ID</label><input type="text" id="syMid" dir="ltr" inputmode="numeric"></div>
+        <div><label>Certificate</label><input type="password" id="syCert" dir="ltr" placeholder="اتركه فارغاً إذا كنت لا تريد تغييره"></div>
+      </div>
+      <div class="g2">
+        <div><label>رابط الدفع للكمبيوتر (Live)</label><input type="url" id="syUrlD" dir="ltr" placeholder="https://…/paysuyoolqr/"></div>
+        <div><label>رابط الدفع للهاتف (Live)</label><input type="url" id="syUrlM" dir="ltr" placeholder="https://…/paysuyoolmobile/"></div>
+      </div>
+      <div><label>رابط التحقق من الدفع (Live — check_payment_status)</label><input type="url" id="syUrlS" dir="ltr" placeholder="https://…/check_payment_status"></div>
+      <div class="acts"><button class="btn" id="sySave">حفظ</button></div>
+      <div class="msg" id="syMsg"></div>
+    </div>
+
+    <div class="panel">
       <h3>المشتريات</h3>
       <div class="acts" style="margin:0 0 10px"><button class="btn alt sm" id="buyRef">تحديث</button></div>
       <div style="overflow-x:auto"><table id="buyTbl"><tbody></tbody></table></div>
@@ -1997,6 +2015,14 @@ async function loadSite(){
     $('#pwCh').placeholder=w.data.channel_hint||'—';
     if(w.data.has_secret) $('#pwSec').placeholder='محفوظ — اتركه فارغاً إذا كنت لا تريد تغييره';
   }
+  var sy=await sb.rpc('platform_suyool_status');
+  if(sy.error){ $('#syMsg').className='msg e'; $('#syMsg').textContent='Suyool: '+sy.error.message+' — شغّل ملف upgrade-suyool.sql'; }
+  else if(sy.data){
+    $('#syEn').checked=!!sy.data.enabled; $('#syLive').checked=!!sy.data.live;
+    $('#syMid').value=sy.data.merchant_id||'';
+    $('#syCert').placeholder=sy.data.has_cert?'محفوظ — اتركه فارغاً إذا كنت لا تريد تغييره':'—';
+    $('#syUrlD').value=sy.data.url_desktop||''; $('#syUrlM').value=sy.data.url_mobile||''; $('#syUrlS').value=sy.data.url_status||'';
+  }
 }
 function shrinkImg(file,max){
   var t=(file.type||''), out=/png|webp|gif|svg/i.test(t)
@@ -2090,6 +2116,17 @@ $('#stSave').addEventListener('click',async function(){
   m.className='msg s'; m.textContent='تم الحفظ';
   $('#stLogo').value='';
   loadSite();
+});
+
+$('#sySave').addEventListener('click',async function(){
+  var m=$('#syMsg');
+  if($('#syLive').checked && (!$('#syUrlD').value.trim()||!$('#syUrlM').value.trim()||!$('#syUrlS').value.trim())){
+    m.className='msg e'; m.textContent='في الحساب الفعلي يجب إدخال الروابط الثلاثة'; return; }
+  var r=await sb.rpc('set_platform_suyool',{p_enabled:$('#syEn').checked, p_merchant:$('#syMid').value.trim(),
+    p_cert:$('#syCert').value.trim(), p_live:$('#syLive').checked,
+    p_url_desktop:$('#syUrlD').value.trim(), p_url_mobile:$('#syUrlM').value.trim(), p_url_status:$('#syUrlS').value.trim()});
+  m.className='msg '+(r.error?'e':'s'); m.textContent=r.error?r.error.message:'تم الحفظ';
+  $('#syCert').value=''; if(!r.error) loadSite();
 });
 
 $('#pwSave').addEventListener('click',async function(){

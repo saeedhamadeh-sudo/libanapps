@@ -2356,6 +2356,26 @@ if(sb) sb.auth.getSession().then(function(r){
     await loadSubs(); await loadTrials();
   });
 
+  // اختيار طريقة الدفع (Whish / Suyool) — تظهر فقط إذا كانت الطريقتان مفعّلتين
+  var PAYM=null;
+  async function pickPayMethod(){
+    if(!PAYM){ try{ PAYM=await (await fetch('/api/pay/methods',{cache:'no-store'})).json(); }catch(e){ PAYM={whish:true,suyool:false}; } }
+    if(!PAYM.suyool) return 'whish';
+    if(!PAYM.whish) return 'suyool';
+    return new Promise(function(res){
+      var d=document.createElement('div');
+      d.setAttribute('style','position:fixed;inset:0;z-index:9999;background:rgba(14,36,56,.6);display:flex;align-items:center;justify-content:center;padding:16px;overflow-y:auto;-webkit-overflow-scrolling:touch');
+      var bs='display:flex;align-items:center;justify-content:center;gap:8px;width:100%;border:1px solid #E3E8EE;border-radius:14px;padding:14px;margin-top:10px;font:inherit;font-weight:800;font-size:16px;cursor:pointer;color:#fff';
+      d.innerHTML='<div style="background:#fff;color:#14202e;max-width:380px;width:100%;border-radius:16px;padding:20px;box-shadow:0 20px 50px rgba(0,0,0,.3);margin:auto;max-height:calc(100vh - 32px);overflow-y:auto">'+
+        '<h3 style="margin:0 0 4px;font-size:18px;text-align:center">اختر طريقة الدفع</h3>'+
+        '<button type="button" data-m="whish" style="'+bs+';background:linear-gradient(90deg,#FF0A46,#E6093F)">Whish Money</button>'+
+        '<button type="button" data-m="suyool" style="'+bs+';background:linear-gradient(90deg,#0E9F6E,#0B7D58)">Suyool</button>'+
+        '<button type="button" data-m="" style="'+bs+';background:transparent;color:#2C7A9E;font-size:14px;padding:10px">إلغاء</button></div>';
+      d.addEventListener('click',function(e){ var b=e.target.closest('[data-m]'); if(!b) return; d.remove(); res(b.dataset.m||null); });
+      document.body.appendChild(d);
+    });
+  }
+
   async function verifyPurchase(pid, silent){
     try{
       const ses=await sb.auth.getSession();
@@ -2787,12 +2807,14 @@ function laWaForce(sb, opts){
     var py=e.target.closest('[data-pay]');
     if(py){
       py.disabled=true;
+      var pm2=await pickPayMethod();
+      if(!pm2){ py.disabled=false; return; }
       var ses2=await sb.auth.getSession();
       try{
         var res2=await fetch('/api/buy/create',{method:'POST',
           headers:{'Content-Type':'application/json',
                    'Authorization':'Bearer '+ses2.data.session.access_token},
-          body:JSON.stringify({purchase_id:Number(py.dataset.pay)})});
+          body:JSON.stringify({purchase_id:Number(py.dataset.pay),method:pm2})});
         var j2=await res2.json();
         if(j2.collectUrl){ location.href=j2.collectUrl; return; }
         var msg2=j2.error||'تعذّر بدء الدفع';
@@ -3042,12 +3064,14 @@ function laWaForce(sb, opts){
              : /invalid slug/.test(e) ? 'الرابط غير صالح (أحرف إنجليزية وأرقام فقط)'
              : e, false); }
 
+    var pm=await pickPayMethod();
+    if(!pm){ this.disabled=false; msg(''); await loadSubs(); return; }
     var ses=await sb.auth.getSession();
     try{
       var res=await fetch('/api/buy/create',{method:'POST',
         headers:{'Content-Type':'application/json',
                  'Authorization':'Bearer '+ses.data.session.access_token},
-        body:JSON.stringify({purchase_id:st.data.purchase_id})});
+        body:JSON.stringify({purchase_id:st.data.purchase_id,method:pm})});
       var j=await res.json();
       if(j.collectUrl){ location.href=j.collectUrl; return; }
       throw new Error(j.error||'تعذّر بدء الدفع');
