@@ -715,7 +715,12 @@ td .btn{margin:2px 0}
 
     <div class="panel">
       <h3>الدفع عبر Suyool للاشتراكات</h3>
-      <p class="muted">عند تفعيل Whish وSuyool معاً يختار الزبون طريقة الدفع عند الشراء أو التجديد. في وضع التجربة (Sandbox) تُستعمل روابط Suyool التجريبية تلقائياً؛ وعند التحويل إلى الحساب الفعلي أدخل الروابط التي أرسلتها لك Suyool.</p>
+      <p class="muted">عند تفعيل Whish وSuyool معاً يظهر للزبون زرّان عند الشراء أو التجديد. في وضع التجربة (Sandbox) تُستعمل روابط Suyool التجريبية تلقائياً.</p>
+      <label>نوع بوابة Suyool</label>
+      <select id="syMode">
+        <option value="card">بطاقات Visa / Mastercard (Card Payment Gateway)</option>
+        <option value="qr">رمز QR من تطبيق Suyool (Merchant Online integration)</option>
+      </select>
       <div class="sw"><input type="checkbox" id="syEn"><label for="syEn" style="margin:0">تفعيل الدفع عبر Suyool</label></div>
       <div class="sw"><input type="checkbox" id="syLive"><label for="syLive" style="margin:0">الحساب الفعلي (Live) — بدون تحديد = وضع التجربة</label></div>
       <div class="g2">
@@ -723,10 +728,11 @@ td .btn{margin:2px 0}
         <div><label>Certificate</label><input type="password" id="syCert" dir="ltr" placeholder="اتركه فارغاً إذا كنت لا تريد تغييره"></div>
       </div>
       <div class="g2">
-        <div><label>رابط الدفع للكمبيوتر (Live)</label><input type="url" id="syUrlD" dir="ltr" placeholder="https://…/paysuyoolqr/"></div>
-        <div><label>رابط الدفع للهاتف (Live)</label><input type="url" id="syUrlM" dir="ltr" placeholder="https://…/paysuyoolmobile/"></div>
+        <div><label id="syUrlDLbl">رابط الدفع للكمبيوتر (Live)</label><input type="url" id="syUrlD" dir="ltr" placeholder="https://…/paysuyoolqr/"></div>
+        <div class="syQr"><label>رابط الدفع للهاتف (Live)</label><input type="url" id="syUrlM" dir="ltr" placeholder="https://…/paysuyoolmobile/"></div>
       </div>
-      <div><label>رابط التحقق من الدفع (Live — check_payment_status)</label><input type="url" id="syUrlS" dir="ltr" placeholder="https://…/check_payment_status"></div>
+      <div class="syQr"><label>رابط التحقق من الدفع (Live — check_payment_status)</label><input type="url" id="syUrlS" dir="ltr" placeholder="https://…/check_payment_status"></div>
+      <p class="muted" id="syCardHint" style="font-size:12px">رابط بوابة البطاقات اختياري: إذا تركته فارغاً يُستعمل <span dir="ltr">sandbox.suyool.com/paymentgateway</span> في وضع التجربة و<span dir="ltr">payments.suyool.com/paymentgateway</span> في الحساب الفعلي.<br>رابط الرجوع (CallBackURL) الذي يجب أن تسجّل نطاقه لدى Suyool: <b dir="ltr">https://libanapps.com/api/suyool/card-cb</b></p>
       <div class="acts"><button class="btn" id="sySave">حفظ</button></div>
       <div class="msg" id="syMsg"></div>
     </div>
@@ -2022,6 +2028,7 @@ async function loadSite(){
     $('#syMid').value=sy.data.merchant_id||'';
     $('#syCert').placeholder=sy.data.has_cert?'محفوظ — اتركه فارغاً إذا كنت لا تريد تغييره':'—';
     $('#syUrlD').value=sy.data.url_desktop||''; $('#syUrlM').value=sy.data.url_mobile||''; $('#syUrlS').value=sy.data.url_status||'';
+    $('#syMode').value=sy.data.mode==='qr'?'qr':'card'; syModeUi();
   }
 }
 function shrinkImg(file,max){
@@ -2118,13 +2125,21 @@ $('#stSave').addEventListener('click',async function(){
   loadSite();
 });
 
+function syModeUi(){
+  var card=$('#syMode').value!=='qr';
+  Array.prototype.forEach.call(document.querySelectorAll('.syQr'),function(e){ e.style.display=card?'none':''; });
+  $('#syCardHint').style.display=card?'':'none';
+  $('#syUrlDLbl').textContent=card?'رابط بوابة البطاقات (اختياري)':'رابط الدفع للكمبيوتر (Live)';
+  $('#syUrlD').placeholder=card?'https://payments.suyool.com/paymentgateway':'https://…/paysuyoolqr/';
+}
+$('#syMode').addEventListener('change',syModeUi);
 $('#sySave').addEventListener('click',async function(){
   var m=$('#syMsg');
-  if($('#syLive').checked && (!$('#syUrlD').value.trim()||!$('#syUrlM').value.trim()||!$('#syUrlS').value.trim())){
+  if($('#syMode').value==='qr' && $('#syLive').checked && (!$('#syUrlD').value.trim()||!$('#syUrlM').value.trim()||!$('#syUrlS').value.trim())){
     m.className='msg e'; m.textContent='في الحساب الفعلي يجب إدخال الروابط الثلاثة'; return; }
   var r=await sb.rpc('set_platform_suyool',{p_enabled:$('#syEn').checked, p_merchant:$('#syMid').value.trim(),
     p_cert:$('#syCert').value.trim(), p_live:$('#syLive').checked,
-    p_url_desktop:$('#syUrlD').value.trim(), p_url_mobile:$('#syUrlM').value.trim(), p_url_status:$('#syUrlS').value.trim()});
+    p_url_desktop:$('#syUrlD').value.trim(), p_url_mobile:$('#syUrlM').value.trim(), p_url_status:$('#syUrlS').value.trim(), p_mode:$('#syMode').value});
   m.className='msg '+(r.error?'e':'s'); m.textContent=r.error?r.error.message:'تم الحفظ';
   $('#syCert').value=''; if(!r.error) loadSite();
 });

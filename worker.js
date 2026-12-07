@@ -1838,16 +1838,22 @@ const SUYOOL_SANDBOX = {
 };
 const SUYOOL_INFO = 'libanapps';   // AdditionalInfo: بسيط، بلا أحرف كبيرة ولا رموز (شرط Suyool)
 
+const SUYOOL_CARD = { sandbox: 'https://sandbox.suyool.com/paymentgateway', live: 'https://payments.suyool.com/paymentgateway' };
 async function platformSuyool(env) {
-  const s = (await sbGet(env, 'platform_settings?id=eq.1&select=suyool_enabled,suyool_merchant_id,suyool_certificate,suyool_live,suyool_url_desktop,suyool_url_mobile,suyool_url_status&limit=1'))[0];
+  const s = (await sbGet(env, 'platform_settings?id=eq.1&select=*&limit=1'))[0];
   if (!s || !s.suyool_enabled || !s.suyool_merchant_id || !s.suyool_certificate) return null;
   const live = !!s.suyool_live;
+  // بوابة البطاقات (Visa / Mastercard): تحويل إلى صفحة Suyool ثم رجوع موقَّع
+  if ((s.suyool_mode || 'card') !== 'qr') {
+    const gw = String(s.suyool_url_desktop || '').trim() || (live ? SUYOOL_CARD.live : SUYOOL_CARD.sandbox);
+    return { mode: 'card', merchant: String(s.suyool_merchant_id).trim(), cert: String(s.suyool_certificate), live, gw };
+  }
   const fix = (u) => { u = String(u || '').trim(); return u && !/[?/]$/.test(u) ? u + '/' : u; };
   const urls = live
     ? { desktop: fix(s.suyool_url_desktop), mobile: fix(s.suyool_url_mobile), status: String(s.suyool_url_status || '').trim() }
     : SUYOOL_SANDBOX;
   if (!urls.desktop || !urls.mobile || !urls.status) return { missing: true };
-  return { merchant: String(s.suyool_merchant_id).trim(), cert: String(s.suyool_certificate), live, urls };
+  return { mode: 'qr', merchant: String(s.suyool_merchant_id).trim(), cert: String(s.suyool_certificate), live, urls };
 }
 async function suyoolHash(str) {
   const d = new Uint8Array(await crypto.subtle.digest('SHA-512', new TextEncoder().encode(str)));
@@ -1867,6 +1873,14 @@ async function suyoolStart(env, p) {
   const tran = `la${p.id}x${Date.now().toString(36)}`.toLowerCase();
   const ts = Math.floor(Date.now() / 1000);
   await sbPatch(env, `purchases?id=eq.${p.id}`, { status: 'awaiting_payment', pay_method: 'suyool', suyool_tran_id: tran, suyool_ts: ts, suyool_ref: null });
+  if (sy.mode === 'card') {
+    // TranID + TS + Amount + Currency + CallBackURL(خام) + AdditionalInfo + Certificate → SHA-512 → Base64
+    const amount = suyoolAmount(p), cur = 'USD', cb = `${suyoolSite(env)}/api/suyool/card-cb`, enc = encodeURIComponent;
+    const hash = await suyoolHash(tran + ts + amount + cur + cb + SUYOOL_INFO + sy.cert);
+    const go = `${sy.gw}?Amount=${amount}&Currency=${cur}&TranID=${enc(tran)}&MerchantID=${enc(sy.merchant)}` +
+               `&CallBackURL=${enc(cb)}&AdditionalInfo=${enc(SUYOOL_INFO)}&TS=${ts}&SecureHash=${enc(hash)}`;
+    return json(200, { collectUrl: go, method: 'suyool' });
+  }
   const sig = await gdSign(env, ['suyool', p.id, tran].join('|'));
   const q = new URLSearchParams({ id: String(p.id), t: tran, s: sig });
   return json(200, { collectUrl: `${env.WEBSITE_URL || 'https://libanapps.com'}/pay-suyool?${q.toString()}`, method: 'suyool' });
@@ -1937,6 +1951,7 @@ async function suyoolProvision(env, p, ref) {
 async function suyoolCheck(env, p) {
   const sy = await platformSuyool(env);
   if (!sy || sy.missing) return { state: 'pending', error: 'disabled' };
+  if (sy.mode === 'card') return { state: 'pending' };   // بوابة البطاقات لا تملك API للتحقق: التأكيد يأتي فقط عبر الرجوع الموقَّع
   if (!p.suyool_tran_id || !p.suyool_ts) return { state: 'pending' };
   const ts = String(p.suyool_ts), tran = p.suyool_tran_id;
   const body = { TransactionID: tran, TS: ts, SecureHash: await suyoolHash(ts + tran + sy.cert), MerchantAccountID: Number(sy.merchant) || sy.merchant };
@@ -2016,6 +2031,44 @@ async function suyoolCallback(request, env) {
   if (o.Flag && o.Flag !== '1') return suyoolTopRedirect(`/account?failed=${p.id}`);
   // لم يتأكّد بعد — نرجع للزبون على صفحة «اشتراكاتي» حيث زر «تحقّق من الدفع»
   return suyoolTopRedirect(`/account?paid=${p.id}`);
+}
+
+// رجوع بوابة البطاقات: success + TranID + Amount + Certificate
+function suyoolSafeEq(a, b) {
+  a = String(a); b = String(b);
+  let d = a.length ^ b.length;
+  for (let i = 0; i < Math.max(a.length, b.length); i++) d |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
+  return d === 0;
+}
+async function suyoolCardCallback(request, env) {
+  const sp = new URL(request.url).searchParams;
+  const g = (k) => { const v = sp.get(k); return v === null ? '' : v; };
+  const success = g('success'), tranRaw = g('TranID'), code = g('Code'), amount = g('Amount'), cur = g('Currency');
+  const tran = tranRaw.toLowerCase();
+  if (!/^[a-z0-9]{4,40}$/.test(tran)) return suyoolTopRedirect('/account');
+  const p = (await sbGet(env, `purchases?suyool_tran_id=eq.${tran}&select=id,product_code,amount_usd,status,biz_name,pay_method,suyool_tran_id,suyool_ts&limit=1`))[0];
+  if (!p) return suyoolTopRedirect('/account');
+  if (p.status === 'paid') return suyoolTopRedirect(`/account?paid=${p.id}`);
+  const sy = await platformSuyool(env);
+  if (!sy || sy.mode !== 'card') return suyoolTopRedirect(`/account?failed=${p.id}`);
+  const want = await suyoolHash(success + tranRaw + amount + sy.cert);
+  if (!suyoolSafeEq(g('SecureHash').replace(/ /g, '+'), want)) {
+    console.error('suyool card callback: bad hash', p.id, code);
+    await waDebug(env, null, 'suyool_card_bad_hash', JSON.stringify({ id: p.id, success, code, amount, cur }));
+    return suyoolTopRedirect(`/account?failed=${p.id}`);
+  }
+  if (success === 'true' && code === '0') {
+    if (Math.abs(Number(amount) - Number(p.amount_usd)) > 0.009 || (cur && cur.toUpperCase() !== 'USD')) {
+      console.error('suyool card amount/currency mismatch', p.id, amount, cur, p.amount_usd);
+      await waDebug(env, null, 'suyool_card_mismatch', JSON.stringify({ id: p.id, amount, cur, expected: p.amount_usd }));
+      return suyoolTopRedirect(`/account?failed=${p.id}`);
+    }
+    const pr = await suyoolProvision(env, p, 'card-' + tran);
+    return suyoolTopRedirect(pr.ok ? `/account?paid=${p.id}` : `/account?failed=${p.id}`);
+  }
+  // 888 = ألغى الزبون، غير ذلك = رفض/فشل — لا تفعيل
+  console.log('suyool card not paid', p.id, code, g('Title'));
+  return suyoolTopRedirect(`/account?failed=${p.id}`);
 }
 
 // هل Suyool / Whish مفعّلان؟ (بلا أي سر) — لاختيار طريقة الدفع في صفحة الحساب
@@ -6254,6 +6307,7 @@ const LA_WORKER = {
         if (url.pathname === '/api/buy/callback-success') return await buySuccess(request, env);
         if (url.pathname === '/api/buy/callback-failure') return await buyFailure(request, env);
         if (url.pathname === '/api/suyool/cb') return await suyoolCallback(request, env);
+        if (url.pathname === '/api/suyool/card-cb') return await suyoolCardCallback(request, env);
         if (url.pathname === '/api/suyool/frame') return await suyoolFrame(env, url);
         if (url.pathname === '/api/suyool/status') return await suyoolStatus(env, url);
         if (url.pathname === '/api/pay/methods') return await payMethods(env);
