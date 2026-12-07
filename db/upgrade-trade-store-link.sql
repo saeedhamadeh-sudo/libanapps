@@ -3,7 +3,8 @@
 --  · SUPER بيفعّل الميزة لكل زبون (clients.trade_store_link)
 --  · من المستودع: زر «إضافة إلى المتجر الإلكتروني» بينسخ المنتجات للمتجر
 --  · الكمية: المتجر بياخد كمية المستودع لحالو (بيع المحل بينزّلها، وإذا خلصت = نفدت الكمية)
---  · السعر: بينتقل من البرنامج للمتجر — إلا إذا صاحب المتجر غيّر السعر بالمتجر (بيصير حر)، والمحل ما بيتأثر
+--  · السعر: بينتقل من البرنامج للمتجر — إلا إذا صاحب المتجر غيّر السعر بالمتجر (بيصير حر)، والمحل ما بيتأثر؛
+--    بس إذا صار سعر المحل أغلى من سعر المتجر، سعر المتجر بيرتفع لسعر المحل
 --  · الصورة: أول صورة للمنتج بالمتجر بتروح لحالها على المنتج بالبرنامج؛ باقي الصور للمتجر بس
 --  · طلب المتجر بيعمل سحب من المستودع، وإلغاؤه بيرجّع السحب
 --  إضافي فقط — ما بيمحي ولا بيغيّر أي بيانات موجودة. آمن للتشغيل أكثر من مرة.
@@ -12,6 +13,7 @@
 alter table public.clients        add column if not exists trade_store_link boolean not null default false;
 alter table public.store_products add column if not exists trade_item_id    text;
 alter table public.store_products add column if not exists trade_price_sync boolean not null default true;
+alter table public.store_products add column if not exists trade_last_price numeric;   -- آخر سعر محل شافو المتجر (لنعرف إذا سعر المحل زاد)
 
 create unique index if not exists store_products_trade_item_uq
   on public.store_products (store_id, trade_item_id) where trade_item_id is not null;
@@ -79,7 +81,7 @@ end $$;
 -- ---------- تحديث منتجات المتجر المربوطة بمنتج (أو بأساسيّه ووحداته الفرعية) ----------
 create or replace function public._trade_store_touch(p_client uuid, p_item text)
 returns void language plpgsql security definer set search_path = public as $$
-declare ids text[]; base text; r record; v_price numeric;
+declare ids text[]; base text; r record; v_price numeric; v_new numeric;
 begin
   if p_client is null or p_item is null then return; end if;
   if not exists (select 1 from public.clients where id = p_client and trade_store_link) then return; end if;
@@ -92,13 +94,21 @@ begin
                            where k.client_id = p_client and k.extra->>'baseItemId' = any(ids)), '{}'::text[]);
 
   perform set_config('la.trade_sync', '1', true);
-  for r in select sp.id, sp.store_id, sp.trade_item_id, sp.trade_price_sync, (jsonb_array_length(coalesce(sp.sizes,'[]'::jsonb)) > 0) as hassz
+  for r in select sp.id, sp.store_id, sp.trade_item_id, sp.trade_price_sync, sp.price, sp.trade_last_price, (jsonb_array_length(coalesce(sp.sizes,'[]'::jsonb)) > 0) as hassz
              from public.store_products sp join public.stores st on st.id = sp.store_id
             where st.client_id = p_client and sp.trade_item_id = any(ids) loop
-    v_price := case when r.trade_price_sync then public._trade_store_price(r.store_id, r.trade_item_id) end;
+    -- السعر: «مطابق للمحل» = نفس سعر المحل.
+    --        «مستقل» = بيضل سعر المتجر؛ بس إذا زاد سعر المحل وصار أغلى من سعر المتجر → بيرتفع لسعر المحل
+    v_price := public._trade_store_price(r.store_id, r.trade_item_id);
+    if coalesce(v_price,0) <= 0 then v_new := r.price;
+    elsif r.trade_price_sync then v_new := v_price;
+    elsif r.trade_last_price is not null and v_price > r.trade_last_price and v_price > r.price then v_new := v_price;
+    else v_new := r.price; end if;
     update public.store_products set
       stock = case when r.hassz then stock else greatest(0, floor(public._trade_item_stock(p_client, r.trade_item_id) + 1e-9))::int end,
-      price = case when v_price is not null and v_price > 0 then v_price else price end
+      price = v_new,
+      compare_price = case when compare_price is not null and compare_price <= v_new then null else compare_price end,
+      trade_last_price = case when coalesce(v_price,0) > 0 then v_price else trade_last_price end
      where id = r.id;
   end loop;
   perform set_config('la.trade_sync', '', true);
@@ -280,11 +290,11 @@ begin
      limit 1;
     v_sort := v_sort + 1;
     insert into public.store_products (store_id, category_id, category_ids, name_ar, name_en, price, image_url,
-        stock, is_active, is_new, brand, sku, sort, trade_item_id, trade_price_sync)
+        stock, is_active, is_new, brand, sku, sort, trade_item_id, trade_price_sync, trade_last_price)
     values (st.id, v_cat, case when v_cat is null then '{}'::uuid[] else array[v_cat] end, it.name, '', v_price,
         coalesce(nullif(x->>'image',''), case when coalesce(it.image,'') ~ '^https?://' then it.image else '' end),
         greatest(0, floor(public._trade_item_stock(p_client, it.id) + 1e-9))::int, true, true,
-        coalesce(it.brand,''), coalesce(nullif(it.extra->>'sku',''), it.barcode, ''), v_sort, it.id, true);
+        coalesce(it.brand,''), coalesce(nullif(it.extra->>'sku',''), it.barcode, ''), v_sort, it.id, true, v_price);
     n_add := n_add + 1;
     v_cat := null;
   end loop;
