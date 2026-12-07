@@ -4503,7 +4503,7 @@ async function renderTicket(T){
     if(l.bar){ var bh=l.bh||62; ops.push({bar:l.bar,y:y,h:bh}); y+=bh+6; continue; }
     if(l.kv){ var vl=wrap(l.kv[1],W*0.6,s,l.b); ctx.font=font(s,l.b);
       var vw=Math.max.apply(null,vl.map(function(v){ return ctx.measureText(v).width; })), kw=ctx.measureText(String(l.kv[0])).width;
-      if(kw+vw+16<=W-pad*2){ ops.push({kv:1,k:[l.kv[0]],v:vl,y:y,vy:y,s:s,b:l.b,lh:lh}); y+=lh*vl.length; }
+      if(kw+vw+16<=W-pad*2){ ops.push({kv:1,k:[l.kv[0]],v:vl,y:y,vy:y,s:s,b:l.b,lh:lh,lead:l.lead}); y+=lh*vl.length; }
       else { var kl=wrap(l.kv[0],W-pad*2,s,l.b); ops.push({kv:1,k:kl,v:vl,y:y,vy:y+lh*kl.length,s:s,b:l.b,lh:lh}); y+=lh*(kl.length+vl.length); }   // الاسم طويل: الرقم بسطر لحالو
       continue; }
     wrap(l.t,W-pad*2,s,l.b).forEach(function(x){ ops.push({t:x,y:y,s:s,b:l.b,c:l.c}); y+=lh; });
@@ -4517,7 +4517,11 @@ async function renderTicket(T){
       for(var bi=0;bi<n;bi++){ if(bb[bi]==='1') ctx.fillRect(bx+bi*mw,o.y,mw,o.h); } ctx.direction=rtl?'rtl':'ltr'; return; }
     ctx.font=font(o.s,o.b);
     if(o.kv){ ctx.textAlign=rtl?'right':'left'; o.k.forEach(function(k,i){ ctx.fillText(k,rtl?W-pad:pad,o.y+i*o.lh); });
-      ctx.textAlign=rtl?'left':'right'; o.v.forEach(function(v,i){ ctx.fillText(v,rtl?pad:W-pad,o.vy+i*o.lh); }); return; }
+      ctx.textAlign=rtl?'left':'right'; o.v.forEach(function(v,i){ ctx.fillText(v,rtl?pad:W-pad,o.vy+i*o.lh); });
+      if(o.lead&&o.k.length===1&&o.v.length===1){ var kw2=ctx.measureText(o.k[0]).width, vw2=ctx.measureText(o.v[0]).width, gy=o.y+Math.round(o.s*0.82),
+          x1=rtl?pad+vw2+8:pad+kw2+8, x2=rtl?W-pad-kw2-8:W-pad-vw2-8;
+        for(var dx=x1;dx<x2;dx+=7) ctx.fillRect(dx,gy,2,2); }
+      return; }
     if(o.c){ ctx.textAlign='center'; ctx.fillText(o.t,W/2,o.y); } else { ctx.textAlign=rtl?'right':'left'; ctx.fillText(o.t,rtl?W-pad:pad,o.y); }
   });
   return cv;
@@ -5102,13 +5106,13 @@ function closeTicket(r){
   var T=[]; if(SITE.logo_url) T.push({img:SITE.logo_url});
   T.push({t:SITE.name||'',b:1,s:30,c:1},{t:t('sc_report'),b:1,s:26,c:1},{t:r.staff,c:1,s:22},
     {t:(r.from?dt(r.from):'—')+' → '+dt(r.to),c:1,s:19},{hr:1});
-  (r.rows||[]).forEach(function(p){ T.push({kv:['#'+p.no+' '+p.customer,(p.method==='whish'?'W ':'')+money(p.amount)],s:19}); });
+  (r.rows||[]).forEach(function(p){ T.push({kv:['#'+p.no+' '+p.customer,(p.method==='whish'?'W ':'')+money(p.amount)],s:24,lead:1}); });
   if((r.rows||[]).length) T.push({hr:1});
-  T.push({kv:[t('sc_count'),fmtN(r.count,0)]},{kv:[t('sc_cash'),money(r.cash)]},{kv:[t('sc_whish'),money(r.whish)]},{kv:[t('readings_n'),fmtN(r.readings,0)]});
-  if(n2(r.received)) T.push({kv:[t('st_recv_tot'),money(r.received)]});
-  if(n2(r.spent)) T.push({kv:[t('box_spent'),money(r.spent)]});
-  if(n2(r.handed_before)) T.push({kv:[t('sc_handed_before'),money(r.handed_before)]});
-  T.push({hr:1},(r.box!=null&&n2(r.kept)?{kv:[t('rc_box'),money(r.box)]}:null),{kv:[r.receiver?t('sc_handed_to',{n:r.receiver}):t('sc_handed'),money(r.handed)],b:1,s:26},{kv:[t('sc_after'),money(n2(r.kept))],b:1},{hr:1},
+  T.push({kv:[t('sc_count'),fmtN(r.count,0)],s:24,lead:1},{kv:[t('sc_cash'),money(r.cash)],s:24,b:1,lead:1},{kv:[t('sc_whish'),money(r.whish)],s:24,b:1,lead:1},{kv:[t('readings_n'),fmtN(r.readings,0)],s:24,lead:1});
+  if(n2(r.received)) T.push({kv:[t('st_recv_tot'),money(r.received)],s:24,lead:1});
+  if(n2(r.spent)) T.push({kv:[t('box_spent'),money(r.spent)],s:24,lead:1});
+  if(n2(r.handed_before)) T.push({kv:[t('sc_handed_before'),money(r.handed_before)],s:24,lead:1});
+  T.push({hr:1},(r.box!=null&&n2(r.kept)?{kv:[t('rc_box'),money(r.box)],s:24,lead:1}:null),{kv:[r.receiver?t('sc_handed_to',{n:r.receiver}):t('sc_handed'),money(r.handed)],b:1,s:30,lead:1},{kv:[t('sc_after'),money(n2(r.kept))],b:1,s:24,lead:1},{hr:1},
     {t:t('sc_sign_staff'),s:20},{t:' ',s:12},{t:t('sc_sign_office'),s:20},{t:' ',s:20});
   return T;
 }
