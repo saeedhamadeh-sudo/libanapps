@@ -1279,6 +1279,18 @@ async function clientAction(e){
     await loadClients();
     return;
   }
+  if(b.dataset.tslink){
+    var ton=b.dataset.on==='1', tc=CLIENTS.find(function(x){return x.id===b.dataset.tslink})||{};
+    if(!confirm((ton?'تفعيل':'إيقاف')+' ربط مستودع البرنامج التجاري بالمتجر الإلكتروني لـ«'+(tc.name||'')+'»؟\n\n'+(ton
+      ? '· يظهر بالمستودع زر «إضافة إلى المتجر الإلكتروني» (يلزم اشتراك ساري بالبرنامجين).\n· الكمية والسعر ينتقلان من البرنامج إلى المتجر تلقائياً، وطلبات المتجر تُسحب من المستودع.'
+      : '· يختفي الزر ويتوقف تحديث الكمية والسعر. المنتجات الموجودة بالمتجر تبقى كما هي.'))) return;
+    b.disabled=true;
+    var tr=await sb.from('clients').update({trade_store_link:ton}).eq('id',b.dataset.tslink);
+    b.disabled=false;
+    if(tr.error){ alert('تعذّر الحفظ: '+tr.error.message+(/trade_store_link/.test(tr.error.message)?'\n\nشغّل db/upgrade-trade-store-link.sql على Supabase أولاً.':'')); return; }
+    await loadClients();
+    return;
+  }
   if(b.dataset.secure){
     var on=b.dataset.on==='1', cc=CLIENTS.find(function(x){return x.id===b.dataset.secure})||{};
     var msgOn='تفعيل الوضع الآمن لـ«'+(cc.name||'')+'»؟\n\n'+
@@ -1498,6 +1510,9 @@ function paintClientPage(){
     (c.wa_login===true
       ? '<button class="btn sm" data-walogin="'+c.id+'" data-on="0" title="اضغط للإيقاف">📱 الدخول بواتساب مفعّل</button>'
       : '<button class="btn alt sm" data-walogin="'+c.id+'" data-on="1">📱 تفعيل الدخول بواتساب</button>')+
+    (c.trade_store_link===true
+      ? '<button class="btn sm" data-tslink="'+c.id+'" data-on="0" title="اضغط للإيقاف">🛒 ربط المستودع بالمتجر مفعّل</button>'
+      : '<button class="btn alt sm" data-tslink="'+c.id+'" data-on="1">🛒 تفعيل ربط المستودع بالمتجر</button>')+
     '<button class="btn alt sm" data-stopall="'+c.id+'">إيقاف كل البرامج</button>'+
     '<button class="btn alt sm" data-onall="'+c.id+'">تفعيل كل البرامج</button>'+
     '<button class="btn dg sm" data-delc="'+c.id+'">حذف الزبون نهائياً</button>';

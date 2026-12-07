@@ -8869,6 +8869,132 @@ function openRoundPricesModal(){
     render();
   });
 }
+/* ============================= ربط المستودع بالمتجر الإلكتروني =============================
+   يفعّلها SUPER لكل زبون. الإضافة من هون؛ بعدها الكمية والسعر بيتحدّثوا بالمتجر لحالهم (بقاعدة البيانات)،
+   وأول صورة للمنتج بالمتجر بترجع على المنتج هون. */
+let _tstore = null, _tstoreAt = 0;
+async function tstoreStatus(force){
+  if(!supabaseClient || !CLIENT_ID || OFFLINE_SESSION || !navigator.onLine) return null;
+  if(!force && _tstore && Date.now()-_tstoreAt < 60000) return _tstore;
+  try{
+    const { data, error } = await supabaseClient.rpc('trade_store_status', { p_client: CLIENT_ID });
+    if(error){ console.error('trade_store_status', describeSupabaseError(error)); return null; }
+    _tstore = data || null; _tstoreAt = Date.now();
+    return _tstore;
+  }catch(e){ console.error('trade_store_status threw', e && e.message); return null; }
+}
+async function tstoreFillSlot(){
+  const st = await tstoreStatus(false);
+  const slot = document.getElementById('whStoreSlot');
+  if(!slot || !st || !st.ok) return;
+  slot.innerHTML = '<button class="btn" id="whStoreBtn">🛒 إضافة إلى المتجر الإلكتروني</button>';
+  document.getElementById('whStoreBtn').addEventListener('click', openTradeStoreModal);
+}
+function dataUrlToBlob(u){
+  const m = /^data:([^;,]+)(;base64)?,(.*)$/.exec(u||''); if(!m) return null;
+  const raw = m[2]? atob(m[3]) : decodeURIComponent(m[3]);
+  const arr = new Uint8Array(raw.length); for(let i=0;i<raw.length;i++) arr[i] = raw.charCodeAt(i);
+  return new Blob([arr], {type:m[1]});
+}
+async function tstoreUploadImage(it){
+  const img = it && it.image;
+  if(!img) return '';
+  if(/^https?:\/\//i.test(img)) return img;
+  const blob = dataUrlToBlob(img); if(!blob) return '';
+  const ext = /png/.test(blob.type)? 'png' : (/webp/.test(blob.type)? 'webp' : 'jpg');
+  const path = 'trade-'+CLIENT_ID+'/'+String(it.id).replace(/[^\w-]/g,'')+'-'+Date.now()+'.'+ext;
+  const up = await supabaseClient.storage.from('items').upload(path, blob, { contentType: blob.type });
+  if(up.error) throw up.error;
+  return supabaseClient.storage.from('items').getPublicUrl(path).data.publicUrl;
+}
+async function openTradeStoreModal(){
+  const st = await tstoreStatus(true);
+  if(!st || !st.ok){
+    const why = st && st.reason==='no_store' ? 'لا يوجد متجر إلكتروني باشتراك ساري لهذا الحساب.' : 'خاصية الربط مع المتجر الإلكتروني غير مفعّلة لهذا الحساب.';
+    alert(why); return;
+  }
+  const linked = new Set(Array.isArray(st.linked)? st.linked : []);
+  const items = (DB.warehouseItems||[]).filter(it=>it && !it.deleted && !isServiceItem(it))
+    .slice().sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'ar'));
+  const wrap = document.createElement('div');
+  wrap.className = 'modal-bg';
+  wrap.innerHTML = `<div class="modal modal-wide" style="max-width:760px;">
+    <h3>🛒 إضافة منتجات المستودع إلى المتجر الإلكتروني</h3>
+    <div style="font-size:12.5px; line-height:1.8; color:var(--ink-soft); margin-bottom:8px;">
+      المتجر: <b class="bidi">${escapeHtml(st.name||st.slug||'')}</b> <span class="bidi" dir="ltr">(${escapeHtml(st.currency||'')})</span><br>
+      <span>الكمية والسعر ينتقلان من المستودع إلى المتجر تلقائياً، وعند نفاد الكمية يظهر المنتج «نفدت الكمية». إذا غيّرت السعر من لوحة المتجر يبقى سعر المحل كما هو.</span><br>
+      <span>أول صورة تضعها للمنتج في المتجر تصبح صورته هنا، وباقي الصور للمتجر فقط.</span>
+    </div>
+    <div class="search-row" style="margin-bottom:6px;">
+      <input type="text" id="ts_q" autocomplete="off" placeholder="🔍 ابحث بالاسم أو الماركة أو الباركود...">
+    </div>
+    <label style="display:flex; gap:6px; align-items:center; font-size:13px; margin-bottom:6px;"><input type="checkbox" id="ts_all" style="width:auto;"> <span>تحديد الكل</span> <span class="num" id="ts_n"></span></label>
+    <div class="table-scroll" style="max-height:48vh; overflow:auto;"><table style="font-size:12.5px;">
+      <thead><tr><th></th><th>المنتج</th><th>الكمية</th><th>سعر البيع</th></tr></thead>
+      <tbody>${items.map(it=>{
+        const on = linked.has(it.id), noPrice = !(Number(it.price)>0);
+        return `<tr data-ts-row="${escapeHtml(it.id)}">
+          <td>${on? '<span title="موجود في المتجر">✅</span>' : `<input type="checkbox" data-ts="${escapeHtml(it.id)}" ${noPrice?'disabled':''} style="width:auto;">`}</td>
+          <td><span class="bidi">${escapeHtml(it.name||'')}</span>${on? ' <small style="color:var(--credit);">موجود في المتجر</small>' : (noPrice? ' <small style="color:var(--debit);">بلا سعر بيع</small>' : '')}</td>
+          <td class="num">${fmtQty(fastStock(it.id))}</td>
+          <td class="num">${Number(it.price)>0? fmtPrim(it.price) : '—'}</td></tr>`;
+      }).join('')}</tbody>
+    </table></div>
+    <div id="ts_msg" style="font-size:13px; min-height:18px; margin-top:6px;"></div>
+    <div class="row modal-sticky-actions">
+      <button class="btn" id="ts_cancel">إغلاق</button>
+      <button class="btn btn-primary" id="ts_go">🛒 إضافة المحدد إلى المتجر</button>
+    </div>
+  </div>`;
+  document.body.appendChild(wrap);
+  const $ = q=>wrap.querySelector(q);
+  const boxes = ()=>Array.from(wrap.querySelectorAll('[data-ts]'));
+  const visible = cb=>cb.closest('tr').style.display!=='none';
+  const count = ()=>{ const n = boxes().filter(cb=>cb.checked).length; $('#ts_n').textContent = n? '('+n+')' : ''; $('#ts_go').disabled = !n; };
+  $('#ts_q').addEventListener('input', ()=>{
+    const q = $('#ts_q').value.trim();
+    const ok = q? new Set(smartSearchWarehouse(q, items).map(x=>x.id)) : null;
+    wrap.querySelectorAll('tr[data-ts-row]').forEach(tr=>{ tr.style.display = !ok || ok.has(tr.getAttribute('data-ts-row'))? '' : 'none'; });
+  });
+  $('#ts_all').addEventListener('change', ()=>{ boxes().forEach(cb=>{ if(!cb.disabled && visible(cb)) cb.checked = $('#ts_all').checked; }); count(); });
+  wrap.addEventListener('change', e=>{ if(e.target && e.target.hasAttribute('data-ts')) count(); });
+  count();
+  $('#ts_cancel').addEventListener('click', ()=>wrap.remove());
+  $('#ts_go').addEventListener('click', async ()=>{
+    const ids = boxes().filter(cb=>cb.checked).map(cb=>cb.getAttribute('data-ts'));
+    if(!ids.length) return;
+    const btn = $('#ts_go'), msg = $('#ts_msg');
+    btn.disabled = true; $('#ts_cancel').disabled = true;
+    try{
+      if(obCount()) await flushOutbox();   // المنتجات الجديدة لازم تكون مرفوعة عالسحابة
+      const payload = [], localImg = [];
+      for(let i=0;i<ids.length;i++){
+        msg.textContent = 'جارٍ تجهيز الصور… '+(i+1)+' / '+ids.length;
+        const it = DB.warehouseItems.find(x=>x.id===ids[i]); if(!it) continue;
+        let url = '';
+        try{ url = await tstoreUploadImage(it); }catch(e){ console.error('store image upload', e); throw new Error('تعذّر رفع صورة المنتج «'+(it.name||'')+'»: '+(e && e.message || e)); }
+        if(url && url!==it.image) localImg.push([it, url]);
+        payload.push({ id: it.id, image: url });
+      }
+      msg.textContent = 'جارٍ الإضافة إلى المتجر…';
+      const { data, error } = await supabaseClient.rpc('trade_store_publish', { p_client: CLIENT_ID, p_items: payload });
+      if(error) throw new Error(describeSupabaseError(error));
+      if(localImg.length){ localImg.forEach(([it,u])=>{ it.image = u; }); try{ await save(KEYS.warehouseItems, DB.warehouseItems); }catch(e){} }
+      const added = Number(data && data.added)||0, already = Number(data && data.already)||0, np = Number(data && data.no_price)||0;
+      const skipped = Math.max(0, payload.length - added - already - np);
+      _tstore = null;
+      wrap.remove();
+      alert('✅ أُضيف إلى المتجر: '+added
+        + (already? '\nموجود سابقاً: '+already : '')
+        + (np? '\nبلا سعر بيع (لم يُضف): '+np : '')
+        + (skipped? '\nلم يُضف لأنه لم يُرفع إلى السحابة بعد — أعد المحاولة بعد الاتصال بالإنترنت: '+skipped : ''));
+      render();
+    }catch(e){
+      msg.innerHTML = '<span style="color:var(--debit);">⚠️ '+escapeHtml(String(e && e.message || e))+'</span>';
+      btn.disabled = false; $('#ts_cancel').disabled = false;
+    }
+  });
+}
 function posPrintMode(){ const m = DB.settings && DB.settings.posPrintMode; return (m==='none' || m==='rawbt' || m==='dialog' || m==='kiosk') ? m : 'auto'; }
 // RawBT على أندرويد: منبعت الفاتورة كصورة ESC/POS مباشرة للتطبيق — بلا نافذة طباعة
 async function printReceiptRawBT(inv, currency, totalUSD, rate, customerLabel, received, changeDue){
@@ -9690,7 +9816,7 @@ function warehouseHubView(){
     <div class="action-row" style="margin-top:10px;">
       <button class="btn" data-nav="#/warehouse-print">🖨 طباعة جرد المستودع</button>
       ${(()=>{ const n = lowStockNoticeItems().length; return `<button class="btn ${n?'btn-debit':''}" data-nav="#/low-stock">⚠️ اشعار نقص ستوك${n? ' ('+n+')' : ''}</button>`; })()}
-      ${(isPrivilegedUser(currentUser) || hasPermission('edit_products'))? `<button class="btn btn-primary" id="whEditPricesBtn">✏️ تعديل الأسعار والكميات</button>${unitsHospOn()? '<button class="btn" data-hosp-open="1">☕ ضيافة</button>' : ''}<button class="btn" id="whWebImagesBtn">🌐 صور من الانترنت</button><button class="btn" id="whRoundPricesBtn">🔢 تقريب الأسعار</button>` : ''}
+      ${(isPrivilegedUser(currentUser) || hasPermission('edit_products'))? `<button class="btn btn-primary" id="whEditPricesBtn">✏️ تعديل الأسعار والكميات</button>${unitsHospOn()? '<button class="btn" data-hosp-open="1">☕ ضيافة</button>' : ''}<button class="btn" id="whWebImagesBtn">🌐 صور من الانترنت</button><button class="btn" id="whRoundPricesBtn">🔢 تقريب الأسعار</button><span id="whStoreSlot" style="display:contents;"></span>` : ''}
     </div>
     ${auto? warehouseCatChipsHtml() : ''}
     <div id="whTableWrap" style="margin-top:14px;">
@@ -15482,6 +15608,7 @@ function bindEvents(){
   if(whWebImagesBtn) whWebImagesBtn.addEventListener('click', openProductImagesWebModal);
   const whRoundPricesBtn = document.getElementById('whRoundPricesBtn');
   if(whRoundPricesBtn) whRoundPricesBtn.addEventListener('click', openRoundPricesModal);
+  if(document.getElementById('whStoreSlot')) tstoreFillSlot();
   const addWhItemBtn = document.getElementById('addWhItemBtn');
   if(addWhItemBtn) addWhItemBtn.addEventListener('click', ()=>startAddWarehouseItem(null));
   const editWhItemBtn = document.getElementById('editWhItemBtn');

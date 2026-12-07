@@ -8633,6 +8633,49 @@ window.ACC_FR = {
 "بيع POS — قبض Whish": "Vente POS — paiement Whish",
 "بيع نقطة بيع (POS)": "Vente au point de vente (POS)"
 };
+/* ربط المستودع بالمتجر الإلكتروني */
+Object.assign(window.ACC_EN, {
+  "🛒 إضافة إلى المتجر الإلكتروني": "🛒 Add to online store",
+  "🛒 إضافة منتجات المستودع إلى المتجر الإلكتروني": "🛒 Add warehouse products to the online store",
+  "المتجر:": "Store:",
+  "الكمية والسعر ينتقلان من المستودع إلى المتجر تلقائياً، وعند نفاد الكمية يظهر المنتج «نفدت الكمية». إذا غيّرت السعر من لوحة المتجر يبقى سعر المحل كما هو.": "Quantity and price move from the warehouse to the store automatically; when stock runs out the product shows “Sold out”. If you change the price in the store panel, the shop price stays the same.",
+  "أول صورة تضعها للمنتج في المتجر تصبح صورته هنا، وباقي الصور للمتجر فقط.": "The first image you set for the product in the store becomes its image here; the other images are for the store only.",
+  "🔍 ابحث بالاسم أو الماركة أو الباركود...": "🔍 Search by name, brand or barcode...",
+  "تحديد الكل": "Select all",
+  "موجود في المتجر": "Already in the store",
+  "بلا سعر بيع": "No selling price",
+  "🛒 إضافة المحدد إلى المتجر": "🛒 Add selected to the store",
+  "جارٍ تجهيز الصور…": "Preparing images…",
+  "جارٍ الإضافة إلى المتجر…": "Adding to the store…",
+  "تعذّر رفع صورة المنتج": "Could not upload the image of product",
+  "✅ أُضيف إلى المتجر:": "✅ Added to the store:",
+  "موجود سابقاً:": "Already there:",
+  "بلا سعر بيع (لم يُضف):": "No selling price (not added):",
+  "لم يُضف لأنه لم يُرفع إلى السحابة بعد — أعد المحاولة بعد الاتصال بالإنترنت:": "Not added because not uploaded to the cloud yet — try again when online:",
+  "لا يوجد متجر إلكتروني باشتراك ساري لهذا الحساب.": "There is no online store with an active subscription for this account.",
+  "خاصية الربط مع المتجر الإلكتروني غير مفعّلة لهذا الحساب.": "The online store link is not enabled for this account.",
+});
+Object.assign(window.ACC_FR, {
+  "🛒 إضافة إلى المتجر الإلكتروني": "🛒 Ajouter à la boutique en ligne",
+  "🛒 إضافة منتجات المستودع إلى المتجر الإلكتروني": "🛒 Ajouter les produits du stock à la boutique en ligne",
+  "المتجر:": "Boutique :",
+  "الكمية والسعر ينتقلان من المستودع إلى المتجر تلقائياً، وعند نفاد الكمية يظهر المنتج «نفدت الكمية». إذا غيّرت السعر من لوحة المتجر يبقى سعر المحل كما هو.": "La quantité et le prix passent automatiquement du stock à la boutique ; quand le stock est épuisé, le produit affiche « Épuisé ». Si vous modifiez le prix dans le panneau de la boutique, le prix du magasin reste inchangé.",
+  "أول صورة تضعها للمنتج في المتجر تصبح صورته هنا، وباقي الصور للمتجر فقط.": "La première image que vous mettez au produit dans la boutique devient son image ici ; les autres images restent pour la boutique.",
+  "🔍 ابحث بالاسم أو الماركة أو الباركود...": "🔍 Rechercher par nom, marque ou code-barres...",
+  "تحديد الكل": "Tout sélectionner",
+  "موجود في المتجر": "Déjà dans la boutique",
+  "بلا سعر بيع": "Sans prix de vente",
+  "🛒 إضافة المحدد إلى المتجر": "🛒 Ajouter la sélection à la boutique",
+  "جارٍ تجهيز الصور…": "Préparation des images…",
+  "جارٍ الإضافة إلى المتجر…": "Ajout à la boutique…",
+  "تعذّر رفع صورة المنتج": "Impossible d’envoyer l’image du produit",
+  "✅ أُضيف إلى المتجر:": "✅ Ajouté à la boutique :",
+  "موجود سابقاً:": "Déjà présent :",
+  "بلا سعر بيع (لم يُضف):": "Sans prix de vente (non ajouté) :",
+  "لم يُضف لأنه لم يُرفع إلى السحابة بعد — أعد المحاولة بعد الاتصال بالإنترنت:": "Non ajouté car pas encore envoyé dans le cloud — réessayez une fois en ligne :",
+  "لا يوجد متجر إلكتروني باشتراك ساري لهذا الحساب.": "Aucune boutique en ligne avec un abonnement actif pour ce compte.",
+  "خاصية الربط مع المتجر الإلكتروني غير مفعّلة لهذا الحساب.": "La liaison avec la boutique en ligne n’est pas activée pour ce compte.",
+});
 (function(){
 "use strict";
 if(!window.LAEngine) return;

@@ -1079,6 +1079,7 @@ function readPe(){
   pe.price=$('#pePrice').value; pe.compare_price=$('#peCmp').value; pe.sale_ends_at=$('#peEnds').value; pe.sku=$('#peSku').value; pe.brand=$('#peBrand').value;
   pe.video_url=$('#peVid').value; pe.category_ids=$$('[data-pcat]:checked').map(function(e){return e.value}); pe.category_id=pe.category_ids[0]||''; pe.is_active=$('#peAct').checked; pe.is_hot=$('#peHot').checked; pe.is_new=$('#peNew').checked; pe.is_featured=$('#peFeat').checked;
   if($('#peStock')) pe.stock=$('#peStock').value;
+  if($('#peTps')) pe.trade_price_sync=$('#peTps').checked;
   if($('#peSort')) pe.sort=$('#peSort').value;
   if($('#peOptL')) pe.opt_label=$('#peOptL').value;
   $$('[data-sz]').forEach(function(r,i){ if(!pe.sizes[i]) return; pe.sizes[i].n=$('[data-szn]',r).value; pe.sizes[i].on=$('[data-szo]',r).checked; var s=$('[data-szs]',r).value; pe.sizes[i].s=s===''?null:Number(s); var sp=$('[data-szp]',r).value; pe.sizes[i].p=sp===''?null:Number(sp); });
@@ -1115,7 +1116,9 @@ function renderEditor(){
    '<div class="card"><h3>'+L('السعر والتخفيض','Pricing & sale')+'</h3><div class="g3" style="margin-top:14px">'+
    '<label class="f"><span>'+L('السعر','Price')+' ('+esc(ST.currency_symbol)+') *</span><input type="number" step="any" min="0" id="pePrice" value="'+esc(p.price)+'"></label>'+
    '<label class="f"><span>'+L('السعر قبل الخصم','Compare-at price')+'<span class="disc" id="peDisc">'+(disc?'-'+disc+'%':'')+'</span></span><input type="number" step="any" min="0" id="peCmp" value="'+esc(p.compare_price==null?'':p.compare_price)+'"><small>'+L('لازم يكون أعلى من السعر الحالي، وبيظهر مشطوب فوقه','Must be higher than the current price; shown struck-through above it')+'</small></label>'+
-   '<label class="f"><span>'+L('ينتهي التخفيض','Sale ends')+'</span><input type="datetime-local" id="peEnds" value="'+esc(toLocalInput(p.sale_ends_at))+'"><small>'+L('بعدها بيرجع السعر لما قبل الخصم تلقائياً','After that the price reverts to the compare-at price automatically')+'</small></label></div></div>'+
+   '<label class="f"><span>'+L('ينتهي التخفيض','Sale ends')+'</span><input type="datetime-local" id="peEnds" value="'+esc(toLocalInput(p.sale_ends_at))+'"><small>'+L('بعدها بيرجع السعر لما قبل الخصم تلقائياً','After that the price reverts to the compare-at price automatically')+'</small></label></div>'+
+   (p.trade_item_id?'<label class="sw" style="margin-top:10px"><input type="checkbox" id="peTps"'+(p.trade_price_sync!==false?' checked':'')+'>'+L('السعر مطابق لسعر المحل — يتحدّث تلقائياً من البرنامج التجاري. عند تغيير السعر هنا يصبح سعر المتجر مستقلاً ولا يتغيّر سعر المحل.','Price follows the shop price — updated automatically from the trade app. If you change the price here, the store price becomes independent and the shop price stays the same.')+'</label>':'')+
+   '</div>'+
 
    (t.sizes?'<div class="card"><h3>'+esc(hasSz||t.optLabel?(pe.opt_label||optDef):L('المقاسات','Sizes'))+' <small>'+L('الحالة والمخزون لكل مقاس','Availability & stock per option')+'</small></h3>'+
      '<div class="pills">'+presetBtns+(hasSz?'<button type="button" class="pill" data-szclear>'+L('مسح الكل','Clear all')+'</button>':'')+'</div>'+
@@ -1142,7 +1145,8 @@ function renderEditor(){
      '<label class="f"><span>'+L('الماركة','Brand')+'</span><div class="tools" style="margin:0;gap:8px"><select id="peBrand" style="flex:1"><option value="">— '+L('بدون','None')+' —</option>'+BRANDS.filter(function(b){return b.is_active||b.name===p.brand}).map(function(b){return '<option value="'+esc(b.name)+'"'+(p.brand===b.name?' selected':'')+'>'+esc(b.name)+'</option>'}).join('')+(p.brand&&!BRANDS.some(function(b){return b.name===p.brand})?'<option value="'+esc(p.brand)+'" selected>'+esc(p.brand)+'</option>':'')+'</select><button type="button" class="btn alt ic sm" id="peBrandNew" title="'+L('ماركة جديدة','New brand')+'">+</button></div></label>'+
      '<label class="f"><span>SKU</span><input type="text" id="peSku" dir="ltr" value="'+esc(p.sku||'')+'"></label>'+
      '<label class="f"><span>'+L('الترتيب','Order')+'</span><input type="number" id="peSort" value="'+esc(p.sort)+'"><small>'+L('الأصغر بيظهر أول. أو رتّبها بالأسهم من قائمة المنتجات بعد اختيار تصنيف.','Lower shows first. Or reorder with the arrows in the product list after choosing a category.')+'</small></label></div></div>'+
-   (hasSz?'<div class="card"><h3>'+L('المخزون','Inventory')+'</h3><p class="sub" style="margin:8px 0 0">'+L('المخزون محسوب لكل مقاس. أزل المقاسات لتستعمل مخزوناً واحداً.','Stock is tracked per size. Remove sizes to use a single stock number.')+'</p></div>':
+   (p.trade_item_id&&!hasSz?'<div class="card"><h3>'+L('المخزون','Inventory')+'</h3><p class="sub" style="margin:8px 0 0">🔗 '+L('مرتبط بمستودع البرنامج التجاري — الكمية تتحدّث تلقائياً من المستودع، وكل طلب من المتجر يُسحب من المستودع.','Linked to the trade app warehouse — the quantity updates automatically, and every store order is withdrawn from the warehouse.')+'</p><div style="margin-top:10px;font-weight:700">'+L('الكمية المتوفرة:','In stock:')+' <span dir="ltr">'+esc(p.stock==null?'∞':p.stock)+'</span></div></div>':
+   hasSz?'<div class="card"><h3>'+L('المخزون','Inventory')+'</h3><p class="sub" style="margin:8px 0 0">'+L('المخزون محسوب لكل مقاس. أزل المقاسات لتستعمل مخزوناً واحداً.','Stock is tracked per size. Remove sizes to use a single stock number.')+'</p></div>':
      '<div class="card"><h3>'+L('المخزون','Inventory')+'</h3><label class="f" style="margin-top:12px"><span>'+L('الكمية المتوفرة','Quantity in stock')+'</span><input type="number" step="1" min="0" id="peStock" value="'+esc(p.stock==null?'':p.stock)+'"><small>'+L('فاضي = بلا حد. إذا صفر بيظهر «نفدت الكمية».','Empty = unlimited. Zero shows “Sold out”.')+'</small></label></div>')+
    '</div></div>'+
    '<div class="stbar"><span class="msg" id="peMsg"></span>'+(!isNew?'<button class="btn dg" id="peDel">'+L('حذف','Delete')+'</button>':'')+'<button class="btn alt" id="peCancel">'+L('إلغاء','Cancel')+'</button><button class="btn" id="peSave">'+L('حفظ المنتج','Save product')+'</button></div>';
@@ -1177,6 +1181,7 @@ async function saveProduct(){
       sale_ends_at:cmp!=null?fromLocalInput(p.sale_ends_at):null,stock:sizes.length?null:num(p.stock),image_url:p.imgs[0]||'',images:p.imgs.slice(1),video_url:vid,
       is_active:p.is_active,is_hot:p.is_hot,is_new:p.is_new,is_featured:p.is_featured,brand:p.brand.trim(),sku:p.sku.trim(),opt_label:sizes.length?(p.opt_label||'').trim():'',
       sizes:sizes,colors:colors,specs:specs,attrs:attrs,sort:Number(p.sort)||0};
+    if(p.trade_item_id){ if(!sizes.length) delete o.stock; o.trade_price_sync=p.trade_price_sync!==false; if(o.trade_price_sync&&p.id) delete o.price; }   // مرتبط بالمستودع: الكمية من البرنامج التجاري
     var r=p.id?await sb.from('store_products').update(o).eq('id',p.id).select('id'):await sb.from('store_products').insert(o).select('id');
     if(r.error) throw r.error;
     if(p.id&&(!r.data||!r.data.length)) throw new Error(L('ما انحفظ — يمكن ما عندك صلاحية تعديل هالمنتج، أو صار خطأ بالاتصال. جرّب تحدّث الصفحة وأعد المحاولة.','Not saved — you may not have permission to edit this product, or a connection error happened. Refresh the page and try again.'));
@@ -2714,7 +2719,7 @@ document.addEventListener('click',function(e){
       sb.from('store_products').delete().eq('store_id',ST.id).then(function(r){ if(r.error){alert(errTxt(r.error));return;} PRODS=[]; loaded.prods=0; pe=null; toast(L('تم حذف كل المنتجات','All products deleted')); LOADERS.products(); });
     } return;}
   if((el=t.closest('[data-pe]'))){editProduct(el.dataset.pe);window.scrollTo(0,0);return;}
-  if((el=t.closest('[data-pdup]'))){var src=PRODS.filter(function(x){return x.id===el.dataset.pdup})[0]; if(src){var o=JSON.parse(JSON.stringify(src)); delete o.id; delete o.created_at; o.name_ar=(o.name_ar||'')+L(' (نسخة)',' (copy)'); o.is_active=false; sb.from('store_products').insert(o).then(function(r){if(r.error)alert(errTxt(r.error));else{toast(L('تم النسخ — المنتج مخفي لحد ما تعدّله','Duplicated — hidden until you edit it'));LOADERS.products();}});} return;}
+  if((el=t.closest('[data-pdup]'))){var src=PRODS.filter(function(x){return x.id===el.dataset.pdup})[0]; if(src){var o=JSON.parse(JSON.stringify(src)); delete o.id; delete o.created_at; delete o.trade_item_id; delete o.trade_price_sync; o.name_ar=(o.name_ar||'')+L(' (نسخة)',' (copy)'); o.is_active=false; sb.from('store_products').insert(o).then(function(r){if(r.error)alert(errTxt(r.error));else{toast(L('تم النسخ — المنتج مخفي لحد ما تعدّله','Duplicated — hidden until you edit it'));LOADERS.products();}});} return;}
   if((el=t.closest('[data-pd]'))){if(confirmBox(L('حذف المنتج نهائياً؟','Delete this product permanently?'))) sb.from('store_products').delete().eq('id',el.dataset.pd).then(function(r){if(r.error)alert(errTxt(r.error));else LOADERS.products();});return;}
   // product editor
   if(t.closest('#peBack')||t.closest('#peCancel')){pe=null;renderProds();return;}
@@ -2858,6 +2863,7 @@ document.addEventListener('change',function(e){
 document.addEventListener('input',function(e){
   var t=e.target;
   if(t.id==='peVid') ytPrev();
+  if(t.id==='pePrice'&&$('#peTps')) $('#peTps').checked=false;
   if(t.id==='pePrice'||t.id==='peCmp'){ var p=Number($('#pePrice').value), c=Number($('#peCmp').value); $('#peDisc').textContent=(c>p&&p>0)?'-'+Math.round((1-p/c)*100)+'%':''; }
 });
 
