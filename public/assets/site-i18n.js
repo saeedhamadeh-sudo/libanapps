@@ -6,6 +6,7 @@
    ============================================================ */
 window.SITE_I18N = {
 "en": {
+"اختر طريقة الدفع": "Choose a payment method",
 "💻 نسخة الكمبيوتر (ويندوز، بلا إنترنت)": "💻 Desktop version (Windows, works offline)",
 "نسخة الكمبيوتر (ويندوز، بلا إنترنت)": "Desktop version (Windows, works offline)",
 /* دخول بالبريد + لوحة وصلة */
@@ -876,6 +877,7 @@ window.SITE_I18N = {
 "مدفوع": "Paid"
 },
 "fr": {
+"اختر طريقة الدفع": "Choisissez un moyen de paiement",
 "💻 نسخة الكمبيوتر (ويندوز، بلا إنترنت)": "💻 Version ordinateur (Windows, hors ligne)",
 "نسخة الكمبيوتر (ويندوز، بلا إنترنت)": "Version ordinateur (Windows, hors ligne)",
 /* دخول بالبريد + لوحة وصلة */
