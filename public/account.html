@@ -2161,9 +2161,10 @@ window.dbMsg=function(m){ var M={
       <input type="text" id="bizName">
     </div>
     <div class="msg" id="mMsg"></div>
-    <div style="display:flex;gap:8px;margin-top:16px">
-      <button class="btn btn-o" style="flex:1" id="payBtn">ادفع عبر Whish</button>
-      <button class="btn btn-g" id="mClose">إلغاء</button>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:16px">
+      <button class="btn btn-o" style="flex:1 1 150px" id="payBtn">ادفع عبر Whish</button>
+      <button class="btn hidden" style="flex:1 1 150px;background:linear-gradient(90deg,#0E9F6E,#0B7D58);color:#fff;border:0" id="payBtnSy">ادفع عبر Suyool</button>
+      <button class="btn btn-g" style="flex:0 0 auto" id="mClose">إلغاء</button>
     </div>
     <p class="hint" style="text-align:center;margin-top:10px">
       أو تواصل معنا عبر واتساب للدفع نقدًا</p>
@@ -3033,7 +3034,15 @@ function laWaForce(sb, opts){
     $('#slugPrev').textContent=prefix+(this.value||'…');
   });
 
-  $('#payBtn').addEventListener('click',async function(){
+  // زرّا الدفع: يظهر كل زر فقط إذا كانت طريقته مفعّلة من لوحة المشرف
+  (async function(){
+    if(!PAYM){ try{ PAYM=await (await fetch('/api/pay/methods',{cache:'no-store'})).json(); }catch(e){ PAYM={whish:true,suyool:false}; } }
+    if(PAYM.suyool) $('#payBtnSy').classList.remove('hidden');
+    if(PAYM.whish===false && PAYM.suyool) $('#payBtn').classList.add('hidden');
+  })();
+  $('#payBtn').addEventListener('click',function(){ startPay.call(this,'whish'); });
+  $('#payBtnSy').addEventListener('click',function(){ startPay.call(this,'suyool'); });
+  async function startPay(pm){
     if(!PICK) return;
     var slug='', biz='';
     if((PICK.product_code==='menu'||PICK.product_code==='alum'||PICK.product_code==='trade'||PICK.product_code==='store'||PICK.product_code==='club'||PICK.product_code==='motor'||PICK.product_code==='link'||PICK.product_code==='hissa') && !RENEW){
@@ -3064,8 +3073,6 @@ function laWaForce(sb, opts){
              : /invalid slug/.test(e) ? 'الرابط غير صالح (أحرف إنجليزية وأرقام فقط)'
              : e, false); }
 
-    var pm=await pickPayMethod();
-    if(!pm){ this.disabled=false; msg(''); await loadSubs(); return; }
     var ses=await sb.auth.getSession();
     try{
       var res=await fetch('/api/buy/create',{method:'POST',
@@ -3077,7 +3084,7 @@ function laWaForce(sb, opts){
       throw new Error(j.error||'تعذّر بدء الدفع');
     }catch(err){ msg(String(err.message||err),false); }
     this.disabled=false;
-  });
+  }
 
   $('#out').addEventListener('click',async function(){ await sb.auth.signOut(); location.href='/'; });
   boot();
