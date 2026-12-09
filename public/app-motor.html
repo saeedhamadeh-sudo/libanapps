@@ -1693,7 +1693,7 @@ var D={
  dr_hint:['اختر يوماً واحداً أو فترة (من تاريخ لتاريخ)، واطبع تقرير A4 بالمقبوض نقداً وويش كلٌّ على حدة، مع لستة الإيصالات بالاسم والمبلغ ومجموع تراكمي لتحصي القيود.','Pick a day or a date range, and print an A4 report of cash and Whish collected separately, with a receipts list (name, amount, running total).','Choisissez un jour ou une période, et imprimez un rapport A4 des encaissements espèces et Whish séparément, avec la liste des reçus.'],
  dr_from:['من','From','Du'], dr_to:['إلى','To','Au'], dr_today:['اليوم','Today','Aujourd\'hui'],
  dr_run:['المجموع التراكمي','Running total','Cumul'],
- dr_m_cash:['نقدي','Cash','Espèces'], dr_m_whish:['ويش','Whish','Whish'],
+ dr_m_cash:['نقدي','Cash','Espèces'], dr_m_whish:['ويش','Whish','Whish'], dr_all:['الكل','All','Tous'],
  md_cycle:['دورة','Cycle','Cycle'], bp_t:['تفصيل الصندوق','Box breakdown','Détail de la caisse'], bp_own:['الكاش معي (مقبوضاتي)','My own cash','Mes espèces'], bp_own_of:['كاش {n} (مقبوضاته)','{n} own cash','Espèces de {n}'], bp_carried:['منها {v} باقية من الإقفال الماضي','{v} carried from last close','dont {v} reportés de la dernière clôture'],
  bp_from:['📥 من {n}','📥 From {n}','📥 De {n}'], bp_total:['🧮 مجموع الصندوق','🧮 Box total','🧮 Total caisse'], bp_hint:['المبالغ المستلمة من كل جابي منذ آخر إقفال. عند إقفال الصندوق تعود مربعات الجباة إلى صفر.','Amounts received from each collector since the last close. Closing the box resets them to zero.','Montants reçus de chaque collecteur depuis la dernière clôture. La clôture les remet à zéro.'],
  sc_own_t:['إقفال صندوق {n}','Close {n} box','Clôture caisse {n}'], sc_own_amt:['المبلغ المُسلَّم','Amount handed over','Montant remis'], sc_own_keep:['يبقى معك (فراطة)','Stays with you (change)','Reste avec vous (monnaie)'], sc_own_hint:['يمكنك ترك جزء من المبلغ معك للفراطة — يبقى في صندوقك.','You can keep part as change — it stays in your box.','Vous pouvez garder une partie comme monnaie — elle reste dans votre caisse.'],
@@ -6786,37 +6786,46 @@ var DR={};
 VIEWS.dayrep=async function(main){
   if(!isAdmin()){ go('dash'); return; }
   function tdy(){ var d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
-  if(!DR.from) DR.from=tdy(); if(!DR.to) DR.to=DR.from;
+  if(!DR.from) DR.from=tdy(); if(!DR.to) DR.to=DR.from; DR.m=DR.m||'';
   var r=await call('motor_day_report',{p_from:DR.from,p_to:DR.to});
   var rows=r.rows||[], sameDay=r.from===r.to, period=sameDay?r.from:(r.from+' → '+r.to);
   function mlab(m){ return m==='whish'?t('dr_m_whish'):m==='cash'?t('dr_m_cash'):(m||''); }
-  function rowsHtml(){ var run=0; return rows.map(function(x,i){ run+=n2(x.amount);
+  function flt(){ return DR.m?rows.filter(function(x){ return x.method===DR.m; }):rows; }
+  function sumOf(L){ var s=0; L.forEach(function(x){ s+=n2(x.amount); }); return s; }
+  var mName=DR.m==='cash'?t('dr_m_cash'):DR.m==='whish'?t('dr_m_whish'):'';
+  function rowsHtml(L){ var run=0; return L.map(function(x,i){ run+=n2(x.amount);
     return '<tr><td class="num">'+(i+1)+'</td><td class="num">'+esc(sameDay?x.time:(x.date+' '+x.time))+'</td><td class="num">'+esc(x.no)+'</td><td class="num">'+esc(x.code==null?'':x.code)+'</td><td><b>'+esc(x.name||'—')+'</b></td><td>'+esc(x.box||'')+'</td><td'+(x.method==='whish'?' style="color:#8b5cf6;font-weight:700"':'')+'>'+esc(mlab(x.method))+'</td><td class="num">'+esc(money(x.amount))+'</td><td class="num"><b>'+esc(money(run))+'</b></td></tr>'; }).join(''); }
   var TH='<tr><th>#</th><th>'+esc(t('date'))+'</th><th>'+esc(t('md_no'))+'</th><th>'+esc(t('code'))+'</th><th>'+esc(t('name'))+'</th><th>'+esc(t('box'))+'</th><th>'+esc(t('method'))+'</th><th>'+esc(t('amount'))+'</th><th>'+esc(t('dr_run'))+'</th></tr>';
+  var FB=[['',t('dr_all')],['cash','💵 '+t('dr_m_cash')],['whish','🟣 '+t('dr_m_whish')]];
+  var L=flt(), lt=sumOf(L);
   main.innerHTML='<div class="card"><p class="muted" style="margin:0">'+esc(t('dr_hint'))+'</p></div>'+
-    '<div class="toolbar"><b>'+esc(t('dr_from'))+':</b><input type="date" id="drf" value="'+esc(r.from)+'" style="flex:0 1 160px"><b>'+esc(t('dr_to'))+':</b><input type="date" id="drt" value="'+esc(r.to)+'" style="flex:0 1 160px"><button class="btn ghost sm" id="drtoday">'+esc(t('dr_today'))+'</button><span class="sp"></span><button class="btn alt" id="drp">🖨️ '+esc(t('md_print'))+' A4</button></div>'+
+    '<div class="toolbar"><b>'+esc(t('dr_from'))+':</b><input type="date" id="drf" value="'+esc(r.from)+'" style="flex:0 1 150px"><b>'+esc(t('dr_to'))+':</b><input type="date" id="drt" value="'+esc(r.to)+'" style="flex:0 1 150px"><button class="btn ghost sm" id="drtoday">'+esc(t('dr_today'))+'</button>'+
+      '<span class="sp"></span><span style="display:inline-flex;gap:4px">'+FB.map(function(o){ return '<button class="btn '+(DR.m===o[0]?'':'ghost')+' sm" data-drm="'+o[0]+'">'+esc(o[1])+'</button>'; }).join('')+'</span>'+
+      '<button class="btn alt" id="drp">🖨️ '+esc(t('md_print'))+' A4</button></div>'+
     '<div class="stats">'+
       stat('💵 '+t('sc_cash'),money(r.cash)+' · '+fmtN(r.cash_count,0))+
       stat('🟣 '+t('sc_whish'),money(r.whish)+' · '+fmtN(r.whish_count,0))+
       stat('📊 '+t('total'),money(r.total)+' · '+fmtN(r.count,0))+
     '</div>'+
-    '<div class="card"><div class="toolbar" style="margin:0 0 8px"><h3 style="margin:0">🧾 '+esc(t('nav_dayrep'))+' — '+esc(period)+'</h3><span class="sp"></span><b>'+esc(fmtN(r.count,0))+' · '+esc(money(r.total))+'</b></div>'+
-      (rows.length?'<div class="tablewrap"><table><thead>'+TH+'</thead><tbody>'+rowsHtml()+'</tbody><tfoot><tr><td colspan="7"><b>'+esc(t('total'))+'</b></td><td class="num"><b>'+esc(money(r.total))+'</b></td><td></td></tr></tfoot></table></div>':'<p class="muted">'+esc(t('none'))+'</p>')+
+    '<div class="card"><div class="toolbar" style="margin:0 0 8px"><h3 style="margin:0">🧾 '+esc(t('nav_dayrep'))+' — '+esc(period)+(mName?' — '+esc(mName):'')+'</h3><span class="sp"></span><b>'+esc(fmtN(L.length,0))+' · '+esc(money(lt))+'</b></div>'+
+      (L.length?'<div class="tablewrap"><table><thead>'+TH+'</thead><tbody>'+rowsHtml(L)+'</tbody><tfoot><tr><td colspan="7"><b>'+esc(t('total'))+'</b></td><td class="num"><b>'+esc(money(lt))+'</b></td><td></td></tr></tfoot></table></div>':'<p class="muted">'+esc(t('none'))+'</p>')+
     '</div>';
   $('#drf',main).addEventListener('change',function(){ if(this.value){ DR.from=this.value; if(DR.to<DR.from) DR.to=DR.from; go('dayrep'); } });
   $('#drt',main).addEventListener('change',function(){ if(this.value){ DR.to=this.value; if(DR.to<DR.from) DR.from=DR.to; go('dayrep'); } });
   $('#drtoday',main).addEventListener('click',function(){ DR.from=tdy(); DR.to=DR.from; go('dayrep'); });
-  $('#drp',main).addEventListener('click',function(){
+  $$('[data-drm]',main).forEach(function(b){ b.addEventListener('click',function(){ DR.m=b.dataset.drm; go('dayrep'); }); });
+  $('#drp',main).addEventListener('click',function(){ var L2=flt(), lt2=sumOf(L2);
+    var sumRows=(DR.m==='cash'?'<tr><td>'+esc(t('sc_cash'))+'</td><td style="text-align:end;font-weight:700">'+esc(money(r.cash))+'</td><td>'+esc(fmtN(r.cash_count,0))+'</td></tr>'
+      :DR.m==='whish'?'<tr><td>'+esc(t('sc_whish'))+'</td><td style="text-align:end;font-weight:700">'+esc(money(r.whish))+'</td><td>'+esc(fmtN(r.whish_count,0))+'</td></tr>'
+      :'<tr><td>'+esc(t('sc_cash'))+'</td><td style="text-align:end;font-weight:700">'+esc(money(r.cash))+'</td><td>'+esc(fmtN(r.cash_count,0))+'</td></tr>'
+        +'<tr><td>'+esc(t('sc_whish'))+'</td><td style="text-align:end;font-weight:700">'+esc(money(r.whish))+'</td><td>'+esc(fmtN(r.whish_count,0))+'</td></tr>'
+        +'<tr><td><b>'+esc(t('total'))+'</b></td><td style="text-align:end;font-weight:800">'+esc(money(r.total))+'</td><td><b>'+esc(fmtN(r.count,0))+'</b></td></tr>');
     printA4('<style>#printArea table{border-collapse:collapse;width:100%;font-size:10px;margin-bottom:10px}#printArea th,#printArea td{border:1px solid #999;padding:3px 5px}#printArea th,#printArea tfoot td{background:#eee;font-weight:700}#printArea .sumtab td{border:1px solid #999;padding:4px 10px;font-size:12px}</style>'+
       (SITE.logo_url?'<img src="'+esc(SITE.logo_url)+'" style="max-height:70px">':'')+
-      '<h3 style="margin:4px 0 2px">'+esc(SITE.name||'')+' — '+esc(t('nav_dayrep'))+'</h3>'+
+      '<h3 style="margin:4px 0 2px">'+esc(SITE.name||'')+' — '+esc(t('nav_dayrep'))+(mName?' — '+esc(mName):'')+'</h3>'+
       '<p style="margin:0 0 8px;font-size:11px;font-weight:700">'+esc(period)+'</p>'+
-      '<table class="sumtab" style="width:auto;margin-bottom:12px"><tbody>'+
-        '<tr><td>'+esc(t('sc_cash'))+'</td><td style="text-align:end;font-weight:700">'+esc(money(r.cash))+'</td><td>'+esc(fmtN(r.cash_count,0))+'</td></tr>'+
-        '<tr><td>'+esc(t('sc_whish'))+'</td><td style="text-align:end;font-weight:700">'+esc(money(r.whish))+'</td><td>'+esc(fmtN(r.whish_count,0))+'</td></tr>'+
-        '<tr><td><b>'+esc(t('total'))+'</b></td><td style="text-align:end;font-weight:800">'+esc(money(r.total))+'</td><td><b>'+esc(fmtN(r.count,0))+'</b></td></tr>'+
-      '</tbody></table>'+
-      (rows.length?'<table><thead>'+TH+'</thead><tbody>'+rowsHtml()+'</tbody><tfoot><tr><td colspan="7">'+esc(t('total'))+' — '+esc(fmtN(r.count,0))+'</td><td>'+esc(money(r.total))+'</td><td></td></tr></tfoot></table>':'')+
+      '<table class="sumtab" style="width:auto;margin-bottom:12px"><tbody>'+sumRows+'</tbody></table>'+
+      (L2.length?'<table><thead>'+TH+'</thead><tbody>'+rowsHtml(L2)+'</tbody><tfoot><tr><td colspan="7">'+esc(t('total'))+(mName?' — '+esc(mName):'')+' — '+esc(fmtN(L2.length,0))+'</td><td>'+esc(money(lt2))+'</td><td></td></tr></tfoot></table>':'<p>'+esc(t('none'))+'</p>')+
       '<p style="font-size:9px;color:#666">'+esc(ymd(new Date().toISOString()))+'</p>'); });
 };
 VIEWS.mdetail=async function(main){
