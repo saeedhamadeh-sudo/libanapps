@@ -1689,6 +1689,11 @@ var D={
  up_msg_bill:['▪️ فاتورة {m}: {v}','▪️ {m} bill: {v}','▪️ Facture {m} : {v}'], up_msg_older:['▪️ رصيد سابق: {v}','▪️ Previous balance: {v}','▪️ Solde antérieur : {v}'],
  nav_finrep:['التقرير الشهري','Monthly report','Rapport mensuel'],
  nav_mdetail:['التقرير الشهري المفصّل','Detailed monthly report','Rapport mensuel détaillé'],
+ nav_dayrep:['التقرير اليومي','Daily report','Rapport journalier'],
+ dr_hint:['اختر يوماً واحداً أو فترة (من تاريخ لتاريخ)، واطبع تقرير A4 بالمقبوض نقداً وويش كلٌّ على حدة، مع لستة الإيصالات بالاسم والمبلغ ومجموع تراكمي لتحصي القيود.','Pick a day or a date range, and print an A4 report of cash and Whish collected separately, with a receipts list (name, amount, running total).','Choisissez un jour ou une période, et imprimez un rapport A4 des encaissements espèces et Whish séparément, avec la liste des reçus.'],
+ dr_from:['من','From','Du'], dr_to:['إلى','To','Au'], dr_today:['اليوم','Today','Aujourd\'hui'],
+ dr_run:['المجموع التراكمي','Running total','Cumul'],
+ dr_m_cash:['نقدي','Cash','Espèces'], dr_m_whish:['ويش','Whish','Whish'],
  md_cycle:['دورة','Cycle','Cycle'], bp_t:['تفصيل الصندوق','Box breakdown','Détail de la caisse'], bp_own:['الكاش معي (مقبوضاتي)','My own cash','Mes espèces'], bp_own_of:['كاش {n} (مقبوضاته)','{n} own cash','Espèces de {n}'], bp_carried:['منها {v} باقية من الإقفال الماضي','{v} carried from last close','dont {v} reportés de la dernière clôture'],
  bp_from:['📥 من {n}','📥 From {n}','📥 De {n}'], bp_total:['🧮 مجموع الصندوق','🧮 Box total','🧮 Total caisse'], bp_hint:['المبالغ المستلمة من كل جابي منذ آخر إقفال. عند إقفال الصندوق تعود مربعات الجباة إلى صفر.','Amounts received from each collector since the last close. Closing the box resets them to zero.','Montants reçus de chaque collecteur depuis la dernière clôture. La clôture les remet à zéro.'],
  sc_own_t:['إقفال صندوق {n}','Close {n} box','Clôture caisse {n}'], sc_own_amt:['المبلغ المُسلَّم','Amount handed over','Montant remis'], sc_own_keep:['يبقى معك (فراطة)','Stays with you (change)','Reste avec vous (monnaie)'], sc_own_hint:['يمكنك ترك جزء من المبلغ معك للفراطة — يبقى في صندوقك.','You can keep part as change — it stays in your box.','Vous pouvez garder une partie comme monnaie — elle reste dans votre caisse.'],
@@ -3149,6 +3154,7 @@ var TABS=[
   {id:'adash',k:'nav_adash',i:'🧑‍💻',admin:true,main:true},
   {id:'collst',k:'nav_collst',i:'🧑‍💼',admin:true},
   {id:'report',k:'nav_report',i:'📊',admin:true},
+  {id:'dayrep',k:'nav_dayrep',i:'📅',admin:true},
   {id:'coa',k:'nav_coa',i:'📒',admin:true,main:true},
   {id:'bsheet',k:'nav_bsheet',i:'⚖️',admin:true,main:true},
   {id:'finrep',k:'nav_finrep',i:'📈',admin:true,main:true},
@@ -3318,11 +3324,12 @@ var HM_IC={
  bsheet:'<rect x="30" y="8" width="4" height="46" rx="2" fill="#475569"/><rect x="18" y="54" width="28" height="6" rx="3" fill="#334155"/><path d="M10 16h44" stroke="#475569" stroke-width="4" stroke-linecap="round"/><circle cx="32" cy="10" r="4" fill="#f59e0b"/><path d="M14 16L5 36M14 16l9 20M50 16l-9 20M50 16l9 20" stroke="#94a3b8" stroke-width="1.8"/><path d="M3 36h22a11 7 0 0 1-22 0z" fill="#22c55e"/><path d="M39 36h22a11 7 0 0 1-22 0z" fill="#3b82f6"/><circle cx="14" cy="32" r="3.5" fill="#facc15"/><circle cx="50" cy="32" r="3.5" fill="#facc15"/>',
  plans:'<path d="M38 2L12 36h17l-5 26 28-36H34z" fill="#facc15"/><path d="M38 2L24 36h5l-5 26 13-27z" fill="#eab308"/>',
  trash:'<rect x="13" y="18" width="38" height="42" rx="5" fill="#94a3b8"/><rect x="9" y="11" width="46" height="8" rx="3.5" fill="#64748b"/><rect x="25" y="5" width="14" height="8" rx="2.5" fill="#64748b"/><path d="M23 27v24M32 27v24M41 27v24" stroke="#e2e8f0" stroke-width="3.2" stroke-linecap="round"/>',
+ dayrep:'<rect x="8" y="12" width="48" height="44" rx="6" fill="#fff" stroke="#cbd5e1" stroke-width="2"/><rect x="8" y="12" width="48" height="12" rx="6" fill="#0ea5e9"/><rect x="18" y="6" width="5" height="12" rx="2.5" fill="#64748b"/><rect x="41" y="6" width="5" height="12" rx="2.5" fill="#64748b"/><circle cx="32" cy="41" r="12" fill="#22c55e"/><text x="32" y="47" text-anchor="middle" font-size="16" font-weight="800" fill="#fff" font-family="Arial">$</text>',
  settings:'<g transform="translate(4 4) scale(2.333)"><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" fill="#94a3b8" stroke="#475569" stroke-width=".9"/><circle cx="12" cy="12" r="3.4" fill="#f8fafc" stroke="#475569" stroke-width=".9"/></g>'
 };
 var HM_GROUPS=[['hm_g_daily',['read','pay','sales','switch','unpaid','maint']],['hm_g_cust',['customers','baddebt','month','cstmt','collst','bills','wa']],
  ['hm_g_money',['cash','adash','whish','journal','expenses','salaries','disc']],['hm_g_stock',['stock','suppliers','insurance']],
- ['hm_g_acct',['bsheet','coa']],['hm_g_reports',['report','mdetail','finrep','map']],['hm_g_admin',['staff','plans','trash','settings','guide']]];
+ ['hm_g_acct',['bsheet','coa']],['hm_g_reports',['report','dayrep','mdetail','finrep','map']],['hm_g_admin',['staff','plans','trash','settings','guide']]];
 function homeTiles(badges){ var vis={}; visibleTabs().forEach(function(x){ vis[x.id]=x; });
   if(vis.maint) setTimeout(function(){ call('motor_maint_list').then(function(L){ var n=(L||[]).filter(function(m){ return m.status!=='done'; }).length, el=document.querySelector('.hm-t[data-go=maint]');
     if(n&&el&&!el.querySelector('.hm-b')) el.insertAdjacentHTML('afterbegin','<span class="hm-b">'+n+'</span>'); }).catch(function(){}); },50);
@@ -6775,6 +6782,43 @@ async function frCanvas(doc,debt){
   return cv;
 }
 var MD={};
+var DR={};
+VIEWS.dayrep=async function(main){
+  if(!isAdmin()){ go('dash'); return; }
+  function tdy(){ var d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+  if(!DR.from) DR.from=tdy(); if(!DR.to) DR.to=DR.from;
+  var r=await call('motor_day_report',{p_from:DR.from,p_to:DR.to});
+  var rows=r.rows||[], sameDay=r.from===r.to, period=sameDay?r.from:(r.from+' → '+r.to);
+  function mlab(m){ return m==='whish'?t('dr_m_whish'):m==='cash'?t('dr_m_cash'):(m||''); }
+  function rowsHtml(){ var run=0; return rows.map(function(x,i){ run+=n2(x.amount);
+    return '<tr><td class="num">'+(i+1)+'</td><td class="num">'+esc(sameDay?x.time:(x.date+' '+x.time))+'</td><td class="num">'+esc(x.no)+'</td><td class="num">'+esc(x.code==null?'':x.code)+'</td><td><b>'+esc(x.name||'—')+'</b></td><td>'+esc(x.box||'')+'</td><td'+(x.method==='whish'?' style="color:#8b5cf6;font-weight:700"':'')+'>'+esc(mlab(x.method))+'</td><td class="num">'+esc(money(x.amount))+'</td><td class="num"><b>'+esc(money(run))+'</b></td></tr>'; }).join(''); }
+  var TH='<tr><th>#</th><th>'+esc(t('date'))+'</th><th>'+esc(t('md_no'))+'</th><th>'+esc(t('code'))+'</th><th>'+esc(t('name'))+'</th><th>'+esc(t('box'))+'</th><th>'+esc(t('method'))+'</th><th>'+esc(t('amount'))+'</th><th>'+esc(t('dr_run'))+'</th></tr>';
+  main.innerHTML='<div class="card"><p class="muted" style="margin:0">'+esc(t('dr_hint'))+'</p></div>'+
+    '<div class="toolbar"><b>'+esc(t('dr_from'))+':</b><input type="date" id="drf" value="'+esc(r.from)+'" style="flex:0 1 160px"><b>'+esc(t('dr_to'))+':</b><input type="date" id="drt" value="'+esc(r.to)+'" style="flex:0 1 160px"><button class="btn ghost sm" id="drtoday">'+esc(t('dr_today'))+'</button><span class="sp"></span><button class="btn alt" id="drp">🖨️ '+esc(t('md_print'))+' A4</button></div>'+
+    '<div class="stats">'+
+      stat('💵 '+t('sc_cash'),money(r.cash)+' · '+fmtN(r.cash_count,0))+
+      stat('🟣 '+t('sc_whish'),money(r.whish)+' · '+fmtN(r.whish_count,0))+
+      stat('📊 '+t('total'),money(r.total)+' · '+fmtN(r.count,0))+
+    '</div>'+
+    '<div class="card"><div class="toolbar" style="margin:0 0 8px"><h3 style="margin:0">🧾 '+esc(t('nav_dayrep'))+' — '+esc(period)+'</h3><span class="sp"></span><b>'+esc(fmtN(r.count,0))+' · '+esc(money(r.total))+'</b></div>'+
+      (rows.length?'<div class="tablewrap"><table><thead>'+TH+'</thead><tbody>'+rowsHtml()+'</tbody><tfoot><tr><td colspan="7"><b>'+esc(t('total'))+'</b></td><td class="num"><b>'+esc(money(r.total))+'</b></td><td></td></tr></tfoot></table></div>':'<p class="muted">'+esc(t('none'))+'</p>')+
+    '</div>';
+  $('#drf',main).addEventListener('change',function(){ if(this.value){ DR.from=this.value; if(DR.to<DR.from) DR.to=DR.from; go('dayrep'); } });
+  $('#drt',main).addEventListener('change',function(){ if(this.value){ DR.to=this.value; if(DR.to<DR.from) DR.from=DR.to; go('dayrep'); } });
+  $('#drtoday',main).addEventListener('click',function(){ DR.from=tdy(); DR.to=DR.from; go('dayrep'); });
+  $('#drp',main).addEventListener('click',function(){
+    printA4('<style>#printArea table{border-collapse:collapse;width:100%;font-size:10px;margin-bottom:10px}#printArea th,#printArea td{border:1px solid #999;padding:3px 5px}#printArea th,#printArea tfoot td{background:#eee;font-weight:700}#printArea .sumtab td{border:1px solid #999;padding:4px 10px;font-size:12px}</style>'+
+      (SITE.logo_url?'<img src="'+esc(SITE.logo_url)+'" style="max-height:70px">':'')+
+      '<h3 style="margin:4px 0 2px">'+esc(SITE.name||'')+' — '+esc(t('nav_dayrep'))+'</h3>'+
+      '<p style="margin:0 0 8px;font-size:11px;font-weight:700">'+esc(period)+'</p>'+
+      '<table class="sumtab" style="width:auto;margin-bottom:12px"><tbody>'+
+        '<tr><td>'+esc(t('sc_cash'))+'</td><td style="text-align:end;font-weight:700">'+esc(money(r.cash))+'</td><td>'+esc(fmtN(r.cash_count,0))+'</td></tr>'+
+        '<tr><td>'+esc(t('sc_whish'))+'</td><td style="text-align:end;font-weight:700">'+esc(money(r.whish))+'</td><td>'+esc(fmtN(r.whish_count,0))+'</td></tr>'+
+        '<tr><td><b>'+esc(t('total'))+'</b></td><td style="text-align:end;font-weight:800">'+esc(money(r.total))+'</td><td><b>'+esc(fmtN(r.count,0))+'</b></td></tr>'+
+      '</tbody></table>'+
+      (rows.length?'<table><thead>'+TH+'</thead><tbody>'+rowsHtml()+'</tbody><tfoot><tr><td colspan="7">'+esc(t('total'))+' — '+esc(fmtN(r.count,0))+'</td><td>'+esc(money(r.total))+'</td><td></td></tr></tfoot></table>':'')+
+      '<p style="font-size:9px;color:#666">'+esc(ymd(new Date().toISOString()))+'</p>'); });
+};
 VIEWS.mdetail=async function(main){
   if(!MD.period){ var d0=new Date(); d0.setMonth(d0.getMonth()-2); MD.period=d0.getFullYear()+'-'+String(d0.getMonth()+1).padStart(2,'0'); }   // الدورة الي قبل الي عم نجبيها
   var r=await call('motor_month_detail',{p_period:MD.period}), per=r.period, F=r.fix||{}, main0=!!(ME&&ME.is_main), q='';
