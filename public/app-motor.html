@@ -6796,8 +6796,9 @@ VIEWS.dayrep=async function(main){
   function mlab(m){ return m==='whish'?t('dr_m_whish'):m==='cash'?t('dr_m_cash'):(m||''); }
   function flt(){ return DR.m?rows.filter(function(x){ return x.method===DR.m; }):rows; }
   function sumOf(L){ var s=0; L.forEach(function(x){ s+=n2(x.amount); }); return s; }
-  var mName=DR.m==='cash'?t('dr_m_cash'):DR.m==='whish'?t('dr_m_whish'):'', stName=DR.staff||'', sufx=(stName?' — '+stName:'')+(mName?' — '+mName:'');
-  var SOPT='<option value="">'+esc(t('dr_all_staff'))+'</option>'+(r.staffs||[]).map(function(s){ return '<option value="'+esc(s.name)+'"'+(DR.staff===s.name?' selected':'')+'>'+esc(s.name)+' — '+esc(money(s.total))+'</option>'; }).join('');
+  var mName=DR.m==='cash'?t('dr_m_cash'):DR.m==='whish'?t('dr_m_whish'):'';
+  var stObj=(r.staffs||[]).filter(function(s){ return String(s.id)===String(DR.staff); })[0], stName=stObj?stObj.name:'', sufx=(stName?' — '+stName:'')+(mName?' — '+mName:'');
+  var SOPT='<option value="">'+esc(t('dr_all_staff'))+'</option>'+(r.staffs||[]).map(function(s){ return '<option value="'+esc(s.id)+'"'+(String(DR.staff)===String(s.id)?' selected':'')+'>'+esc(s.name)+' — '+esc(money(s.total))+'</option>'; }).join('');
   function rowsHtml(L){ var run=0; return L.map(function(x,i){ run+=n2(x.amount);
     return '<tr><td class="num">'+(i+1)+'</td><td class="num">'+esc(sameDay?x.time:(x.date+' '+x.time))+'</td><td class="num">'+esc(x.no)+'</td><td class="num">'+esc(x.code==null?'':x.code)+'</td><td><b>'+esc(x.name||'—')+'</b></td><td>'+esc(x.box||'')+'</td><td'+(x.method==='whish'?' style="color:#8b5cf6;font-weight:700"':'')+'>'+esc(mlab(x.method))+'</td><td class="num">'+esc(money(x.amount))+'</td><td class="num"><b>'+esc(money(run))+'</b></td></tr>'; }).join(''); }
   var TH='<tr><th>#</th><th>'+esc(t('date'))+'</th><th>'+esc(t('md_no'))+'</th><th>'+esc(t('code'))+'</th><th>'+esc(t('name'))+'</th><th>'+esc(t('box'))+'</th><th>'+esc(t('method'))+'</th><th>'+esc(t('amount'))+'</th><th>'+esc(t('dr_run'))+'</th></tr>';
